@@ -2,6 +2,19 @@
 
 <!-- version list -->
 
+## v2.13.1 (2026-11-27)
+
+### Bug Fixes
+
+- **sutram**: Listeners on the element itself are added once, so moved cards keep their selection
+  ([`97ea61c`](https://github.com/Callosemic/sutram/commit/97ea61cf17ced77b3ce920ebb1c463eae18f7f0e))
+
+### Chores
+
+- Sweep remaining state
+  ([`d3299f2`](https://github.com/Callosemic/sutram/commit/d3299f2a64b908a1d612448aeaf7590363cde1c3))
+
+
 ## v2.13.0 (2026-11-20)
 
 ### Chores
