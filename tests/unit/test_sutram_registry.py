@@ -2062,5 +2062,78 @@ console.log('SPRINT_U1_TESTS_PASSED');
         self.assertIn("SPRINT_U1_TESTS_PASSED", res.stdout)
 
 
+    def test_component_listeners_attach_once_across_reconnects_in_node(self):
+        """A component moved in the DOM (disconnected, then connected again) still handles each event exactly once.
+
+        sutram-card used to add its listeners in connectedCallback without removing them, so a card that was moved
+        twice toggled its selection twice per tap (on, then straight off) and looked dead until a reload.
+        """
+        test_mjs = r"""
+import assert from 'node:assert/strict';
+const { SutramCard, SutramWindow, SutramSearchBar } = await import('sutram/primitives.js');
+const { SelectionStore } = await import('sutram/sutram_sdk.js');
+
+const move = (el, times) => {
+    // The Node shim has no shadow DOM; a real element has its shadow root by the time it is moved.
+    if (!el.shadowRoot) el.shadowRoot = { querySelector: () => null, querySelectorAll: () => [] };
+    el.connectedCallback();
+    for (let i = 0; i < times; i++) { el.disconnectedCallback(); el.connectedCallback(); }
+};
+const countEvents = (el, type) => { const seen = { n: 0 }; el.addEventListener(type, () => { seen.n += 1; }); return seen; };
+
+for (const moves of [0, 1, 2, 3]) {
+    SelectionStore.getState().clearSelection();
+    const card = new SutramCard();
+    card.entityType = 'file';
+    card.entityData = { filepath: `vfs://repo/moved_${moves}.txt` };
+    const relayed = countEvents(card, 'sutram-card-select-toggled');
+    move(card, moves);
+    card.dispatchEvent(new CustomEvent('yenvui-card-select-toggled', { detail: { selected: true }, bubbles: true, composed: true }));
+    assert.equal(relayed.n, 1, `A tick after ${moves} move(s) must be relayed once, not ${relayed.n} times`);
+    assert.equal(SelectionStore.getState().selectedItems.has(`vfs://repo/moved_${moves}.txt`), true,
+        `A tick after ${moves} move(s) must leave the card selected`);
+    card.disconnectedCallback();
+}
+
+const win = new SutramWindow();
+const closed = countEvents(win, 'sutram-window-closed');
+move(win, 2);
+win.dispatchEvent(new CustomEvent('yenvui-window-close', { bubbles: true, composed: true }));
+assert.equal(closed.n, 1, 'A window moved twice must relay its close once');
+win.disconnectedCallback();
+
+const search = new SutramSearchBar();
+const changed = countEvents(search, 'search-changed');
+move(search, 2);
+search.dispatchEvent(new CustomEvent('yenvui-search-changed', { detail: { value: 'q' }, bubbles: true, composed: true }));
+assert.equal(changed.n, 1, 'A search bar moved twice must relay each change once');
+search.disconnectedCallback();
+
+// A moved card group keeps observing its cards' sizes (it gets a new ResizeObserver but no slotchange).
+{
+    const observed = new Set();
+    const PrevRO = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class { constructor(cb) { this.cb = cb; } observe(el) { observed.add(el); } disconnect() { observed.clear(); } };
+    const { YenvuiCardGroup } = await import('yenvui/card-group.js');
+    const group = new YenvuiCardGroup();
+    const cardA = { id: 'a' }, cardB = { id: 'b' };
+    group.shadowRoot = { querySelector: (sel) => sel === 'slot' ? { assignedElements: () => [cardA, cardB] } : null, querySelectorAll: () => [] };
+    group.connectedCallback();
+    group._handleSlotChange();
+    assert.equal(observed.size, 2, 'A group observes its cards once they are slotted');
+    group.hasUpdated = true;
+    group.disconnectedCallback();
+    group.connectedCallback();
+    assert.equal(observed.size, 2, 'A group moved in the DOM must observe its cards again without waiting for a slotchange');
+    group.disconnectedCallback();
+    globalThis.ResizeObserver = PrevRO;
+}
+
+console.log('RECONNECT_LISTENER_TESTS_PASSED');
+"""
+        res = self._run_node_script(test_mjs)
+        self.assertIn("RECONNECT_LISTENER_TESTS_PASSED", res.stdout, res.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

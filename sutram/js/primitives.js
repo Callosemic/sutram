@@ -254,18 +254,15 @@ export class SutramIcon extends YenvuiIcon {}
 if (!customElements.get('sutram-icon')) customElements.define('sutram-icon', SutramIcon);
 
 export class SutramView extends YenvuiView {
-    connectedCallback() {
-        super.connectedCallback();
-        if (!this._zenBridged) {
-            this._zenBridged = true;
-            this.addEventListener('yenvui-view-exit-zen', (e) => {
-                e.stopPropagation();
-                this.dispatchEvent(new CustomEvent('sutram-view-exit-zen', {
-                    bubbles: true,
-                    composed: true
-                }));
-            });
-        }
+    constructor() {
+        super();
+        this.addEventListener('yenvui-view-exit-zen', (e) => {
+            e.stopPropagation();
+            this.dispatchEvent(new CustomEvent('sutram-view-exit-zen', {
+                bubbles: true,
+                composed: true
+            }));
+        });
     }
 }
 if (!customElements.get('sutram-view')) customElements.define('sutram-view', SutramView);
@@ -280,26 +277,23 @@ export class SutramActionBar extends YenvuiActionBar {}
 if (!customElements.get('sutram-action-bar')) customElements.define('sutram-action-bar', SutramActionBar);
 
 export class SutramSidebarLayout extends YenvuiSidebarLayout {
-    connectedCallback() {
-        super.connectedCallback();
-        if (!this._sidebarBridged) {
-            this._sidebarBridged = true;
-            this.addEventListener('yenvui-nav-selected', (e) => {
-                e.stopPropagation();
-                this.dispatchEvent(new CustomEvent('sutram-nav-selected', {
-                    detail: e.detail,
-                    bubbles: true,
-                    composed: true
-                }));
-            });
-            this.addEventListener('yenvui-drawer-closed', (e) => {
-                e.stopPropagation();
-                this.dispatchEvent(new CustomEvent('sutram-drawer-closed', {
-                    bubbles: true,
-                    composed: true
-                }));
-            });
-        }
+    constructor() {
+        super();
+        this.addEventListener('yenvui-nav-selected', (e) => {
+            e.stopPropagation();
+            this.dispatchEvent(new CustomEvent('sutram-nav-selected', {
+                detail: e.detail,
+                bubbles: true,
+                composed: true
+            }));
+        });
+        this.addEventListener('yenvui-drawer-closed', (e) => {
+            e.stopPropagation();
+            this.dispatchEvent(new CustomEvent('sutram-drawer-closed', {
+                bubbles: true,
+                composed: true
+            }));
+        });
     }
 }
 if (!customElements.get('sutram-sidebar-layout')) customElements.define('sutram-sidebar-layout', SutramSidebarLayout);
@@ -527,13 +521,16 @@ customElements.define('sutram-status-bar', SutramStatusBar);
 
 // 3. Toast Notification Container
 export class SutramToastContainer extends SutramContextMixin(YenvuiToastContainer) {
+    constructor() {
+        super();
+        this.addEventListener('yenvui-toast-dismissed', (e) => {
+            ToastStore.getState().removeToast(e.detail.id);
+        });
+    }
     connectedCallback() {
         super.connectedCallback();
         this.subscribe(ToastStore, state => {
             this.toasts = state.toasts;
-        });
-        this.addEventListener('yenvui-toast-dismissed', (e) => {
-            ToastStore.getState().removeToast(e.detail.id);
         });
     }
 }
@@ -884,8 +881,8 @@ export class SutramFolderBrowser extends LitElement {
 customElements.define('sutram-folder-browser', SutramFolderBrowser);
 // 7. Native Dialog Modal
 export class SutramModal extends SutramContextMixin(YenvuiModal) {
-    connectedCallback() {
-        super.connectedCallback();
+    constructor() {
+        super();
         this.addEventListener('yenvui-modal-closed', e => {
             this.dispatchEvent(new CustomEvent('sutram-modal-closed', { bubbles: true, composed: true }));
         });
@@ -893,14 +890,17 @@ export class SutramModal extends SutramContextMixin(YenvuiModal) {
 }
 customElements.define('sutram-modal', SutramModal);
 export class SutramWindow extends SutramContextMixin(YenvuiWindow) {
-    connectedCallback() {
-        super.connectedCallback();
-        this.setAttribute('data-spatial-boundary', '');
+    constructor() {
+        super();
         this.addEventListener('yenvui-window-close', e => this.dispatchEvent(new CustomEvent('sutram-window-closed', { bubbles: true, composed: true })));
         this.addEventListener('yenvui-window-span', e => this.dispatchEvent(new CustomEvent('sutram-window-span', { detail: e.detail, bubbles: true, composed: true })));
         this.addEventListener('yenvui-window-focused', e => this.dispatchEvent(new CustomEvent('sutram-window-focused', { bubbles: true, composed: true })));
         this.addEventListener('yenvui-window-drag-start', e => this.dispatchEvent(new CustomEvent('sutram-window-drag-start', { detail: e.detail, bubbles: true, composed: true })));
         this.addEventListener('yenvui-window-dock', e => this.dispatchEvent(new CustomEvent('sutram-window-dock', { bubbles: true, composed: true })));
+    }
+    connectedCallback() {
+        super.connectedCallback();
+        this.setAttribute('data-spatial-boundary', '');
     }
 }
 customElements.define('sutram-window', SutramWindow);
@@ -2122,6 +2122,38 @@ export class SutramCard extends SutramContextMixin(YenvuiCard) {
         this.entityType = '';
         this.entityData = {};
         this.selectionStoreKey = 'Selection';
+        this.addEventListener('yenvui-card-select-toggled', (e) => {
+            e.stopPropagation();
+            const id = this._getId();
+            if (id && this.selectionStoreKey && this.selectionStoreKey !== 'none') {
+                const store = this._getStore();
+                if (store && store.getState().toggleSelection) {
+                    store.getState().toggleSelection(id, this.entityType, this.entityData);
+                }
+            }
+            this.dispatchEvent(new CustomEvent('sutram-card-select-toggled', {
+                detail: { id, selected: this.selected, entityType: this.entityType, entityData: this.entityData },
+                bubbles: true,
+                composed: true
+            }));
+        });
+        this.addEventListener('yenvui-card-clicked', (e) => {
+            this.dispatchEvent(new CustomEvent('card-clicked', {
+                detail: { filename: this.filename, isSource: true },
+                bubbles: true,
+                composed: true
+            }));
+        });
+        this.addEventListener('yenvui-card-tier-changed', () => {
+            this._injectEntityActions();
+        });
+        this.addEventListener('yenvui-action-confirmed', (e) => {
+            if (!this._overlayActive || this._wideCard) return;
+            if (e.detail?.keepDrawerOpen || e.detail?.action?.keepDrawerOpen || e.detail?.item?.keepDrawerOpen) return;
+            if (e.detail?.phase === 'settled') {
+                this._overlayActive = false;
+            }
+        });
     }
     _getId() {
         return this.entityData?.filepath || this.entityData?.folderpath || this.entityData?.id || this.filename;
@@ -2146,41 +2178,6 @@ export class SutramCard extends SutramContextMixin(YenvuiCard) {
                 this.selected = store.getState().selectedItems.has(id);
             }
         }
-        this.addEventListener('yenvui-card-select-toggled', (e) => {
-            e.stopPropagation();
-            const id = this._getId();
-            if (id && this.selectionStoreKey && this.selectionStoreKey !== 'none') {
-                const store = this._getStore();
-                if (store && store.getState().toggleSelection) {
-                    store.getState().toggleSelection(id, this.entityType, this.entityData);
-                }
-            }
-            this.dispatchEvent(new CustomEvent('sutram-card-select-toggled', {
-                detail: { id, selected: this.selected, entityType: this.entityType, entityData: this.entityData },
-                bubbles: true,
-                composed: true
-            }));
-        });
-
-        this.addEventListener('yenvui-card-clicked', (e) => {
-            this.dispatchEvent(new CustomEvent('card-clicked', {
-                detail: { filename: this.filename, isSource: true },
-                bubbles: true,
-                composed: true
-            }));
-        });
-
-        this.addEventListener('yenvui-card-tier-changed', () => {
-            this._injectEntityActions();
-        });
-
-        this.addEventListener('yenvui-action-confirmed', (e) => {
-            if (!this._overlayActive || this._wideCard) return;
-            if (e.detail?.keepDrawerOpen || e.detail?.action?.keepDrawerOpen || e.detail?.item?.keepDrawerOpen) return;
-            if (e.detail?.phase === 'settled') {
-                this._overlayActive = false;
-            }
-        });
     }
     updated(changedProperties) {
         if (changedProperties.has('icon') || changedProperties.has('entityData')) {
@@ -2277,8 +2274,8 @@ if (!customElements.get('sutram-card-group')) customElements.define('sutram-card
 
 // 11. Search Bar & Toolbar
 export class SutramSearchBar extends YenvuiSearchBar {
-    connectedCallback() {
-        super.connectedCallback();
+    constructor() {
+        super();
         this.addEventListener('yenvui-search-changed', e => {
             this.dispatchEvent(new CustomEvent('search-changed', { detail: e.detail, bubbles: true, composed: true }));
         });
@@ -2309,8 +2306,8 @@ if (!customElements.get('sutram-scrub-track')) customElements.define('sutram-scr
 export class SutramScrollView extends YenvuiScrollView {}
 if (!customElements.get('sutram-scroll-view')) customElements.define('sutram-scroll-view', SutramScrollView);
 export class SutramToolbar extends YenvuiToolbar {
-    connectedCallback() {
-        super.connectedCallback();
+    constructor() {
+        super();
         this.addEventListener('yenvui-search-changed', e => {
             this.dispatchEvent(new CustomEvent('search-changed', { detail: e.detail, bubbles: true, composed: true }));
         });
@@ -2326,10 +2323,6 @@ export class SutramDropdown extends YenvuiDropdown {
             query,
             item => `${item.label || ''} ${item.id || ''} ${item.token || ''} ${item.badge || ''} ${item.description || ''} ${item.section || ''}`
         );
-    }
-
-    connectedCallback() {
-        super.connectedCallback();
         this.addEventListener('yenvui-action-error', (e) => {
             window.dispatchEvent(new CustomEvent('sutram-status-update', {
                 detail: { msg: e.detail?.msg || 'Action failed', timeout: 4000, isError: true }
@@ -2340,19 +2333,16 @@ export class SutramDropdown extends YenvuiDropdown {
 customElements.define('sutram-dropdown', SutramDropdown);
 
 export class SutramTabs extends YenvuiTabs {
-    connectedCallback() {
-        super.connectedCallback();
-        if (!this._tabsBridged) {
-            this._tabsBridged = true;
-            this.addEventListener('yenvui-tab-selected', (e) => {
-                e.stopPropagation();
-                this.dispatchEvent(new CustomEvent('sutram-tab-selected', {
-                    detail: e.detail,
-                    bubbles: true,
-                    composed: true
-                }));
-            });
-        }
+    constructor() {
+        super();
+        this.addEventListener('yenvui-tab-selected', (e) => {
+            e.stopPropagation();
+            this.dispatchEvent(new CustomEvent('sutram-tab-selected', {
+                detail: e.detail,
+                bubbles: true,
+                composed: true
+            }));
+        });
     }
 }
 if (!customElements.get('sutram-tabs')) customElements.define('sutram-tabs', SutramTabs);
@@ -2362,8 +2352,8 @@ if (!customElements.get('sutram-filter-dropdown')) {
     customElements.define('sutram-filter-dropdown', SutramFilterDropdown);
 }
 export class SutramCollapsible extends YenvuiCollapsible {
-    connectedCallback() {
-        super.connectedCallback();
+    constructor() {
+        super();
         this.addEventListener('yenvui-collapsible-toggled', e => {
             e.stopPropagation();
             if (e.target !== this) return;
@@ -2377,8 +2367,8 @@ if (!customElements.get('sutram-category-section')) customElements.define('sutra
 
 // 13. Pills & Filter Groups
 export class SutramPill extends YenvuiPill {
-    connectedCallback() {
-        super.connectedCallback();
+    constructor() {
+        super();
         this.addEventListener('yenvui-pill-toggled', e => {
             this.dispatchEvent(new CustomEvent('sutram-pill-toggled', { detail: e.detail, bubbles: true, composed: true }));
         });
@@ -2387,8 +2377,8 @@ export class SutramPill extends YenvuiPill {
 customElements.define('sutram-pill', SutramPill);
 
 export class SutramFilterGroup extends YenvuiFilterGroup {
-    connectedCallback() {
-        super.connectedCallback();
+    constructor() {
+        super();
         this.addEventListener('yenvui-filter-changed', e => {
             this.dispatchEvent(new CustomEvent('sutram-filter-changed', { detail: e.detail, bubbles: true, composed: true }));
         });
@@ -2409,23 +2399,6 @@ export class SutramEditor extends SutramContextMixin(YenvuiEditor) {
     constructor() {
         super();
         this.enableWordcount = true;
-    }
-
-    willUpdate(changedProperties) {
-        super.willUpdate(changedProperties);
-        if (changedProperties.has('customExtensions') || changedProperties.has('enableWordcount')) {
-            const baseExts = Array.isArray(this.customExtensions) 
-                ? this.customExtensions.filter(ext => ext !== wordCountPlugin) 
-                : [];
-                
-            if (this.enableWordcount) {
-                baseExts.push(wordCountPlugin);
-            }
-            this.customExtensions = baseExts; // Inject directly into base property
-        }
-    }
-    connectedCallback() {
-        super.connectedCallback();
         this.addEventListener('yenvui-editor-changed', e => {
             this._lastEmittedValue = e.detail?.value;
             this.dispatchEvent(new CustomEvent('editor-changed', { detail: e.detail, bubbles: true, composed: true }));
@@ -2441,6 +2414,20 @@ export class SutramEditor extends SutramContextMixin(YenvuiEditor) {
         this.addEventListener('yenvui-editor-link-clicked', e => {
             this.dispatchEvent(new CustomEvent('editor-link-clicked', { detail: e.detail, bubbles: true, composed: true }));
         });
+    }
+
+    willUpdate(changedProperties) {
+        super.willUpdate(changedProperties);
+        if (changedProperties.has('customExtensions') || changedProperties.has('enableWordcount')) {
+            const baseExts = Array.isArray(this.customExtensions) 
+                ? this.customExtensions.filter(ext => ext !== wordCountPlugin) 
+                : [];
+
+            if (this.enableWordcount) {
+                baseExts.push(wordCountPlugin);
+            }
+            this.customExtensions = baseExts; // Inject directly into base property
+        }
     }
 }
 customElements.define('sutram-editor', SutramEditor);
@@ -2645,13 +2632,16 @@ export class SutramReportProjection extends SutramElement {
 customElements.define('sutram-report-projection', SutramReportProjection);
 // 17. Synchronized Dual-Box & Interleaved Diff Viewer
 export class SutramDiffViewer extends SutramContextMixin(YenvuiDiffViewer) {
+    constructor() {
+        super();
+        this.addEventListener('yenvui-diff-mode-changed', (e) => DiffViewStore.getState().setMode(e.detail?.mode || 'auto'));
+        this.addEventListener('yenvui-diff-wrap-changed', (e) => DiffViewStore.getState().setWrap(e.detail?.wrap || 'auto'));
+    }
     connectedCallback() {
         super.connectedCallback();
         const apply = (st) => { this.mode = st.mode || 'auto'; this.wrap = st.wrap || 'auto'; };
         apply(DiffViewStore.getState());
         this.subscribe(DiffViewStore, st => ({ mode: st.mode, wrap: st.wrap }), apply);
-        this.registerGlobalListener('yenvui-diff-mode-changed', this, (e) => DiffViewStore.getState().setMode(e.detail?.mode || 'auto'));
-        this.registerGlobalListener('yenvui-diff-wrap-changed', this, (e) => DiffViewStore.getState().setWrap(e.detail?.wrap || 'auto'));
     }
 }
 customElements.define('sutram-diff-viewer', SutramDiffViewer);

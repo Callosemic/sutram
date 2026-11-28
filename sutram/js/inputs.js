@@ -1,19 +1,16 @@
 import { Input, Select, Textarea, Toggle } from 'sutram-chassis';
 
 const bridgeInputEvents = (BaseClass) => class extends BaseClass {
-    connectedCallback() {
-        super.connectedCallback();
-        if (!this._sutramInputBridged) {
-            this._sutramInputBridged = true;
-            this.addEventListener('yenvui-input-changed', (e) => {
-                e.stopPropagation();
-                this.dispatchEvent(new CustomEvent('sutram-input-changed', {
-                    detail: e.detail,
-                    bubbles: true,
-                    composed: true
-                }));
-            });
-        }
+    constructor() {
+        super();
+        this.addEventListener('yenvui-input-changed', (e) => {
+            e.stopPropagation();
+            this.dispatchEvent(new CustomEvent('sutram-input-changed', {
+                detail: e.detail,
+                bubbles: true,
+                composed: true
+            }));
+        });
     }
 };
 

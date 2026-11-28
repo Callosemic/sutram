@@ -90,6 +90,7 @@ export class YenvuiCardGroup extends LitElement {
         this.expanded = false;
         this._childCount = 0;
         this._handleStackClick = this._handleStackClick.bind(this);
+        this.addEventListener('click', this._handleStackClick, { capture: true });
 
         this._gestureController = new YenvuiGestureController(this, {
             onPanEnd: (endX, endY, axis) => {
@@ -113,16 +114,16 @@ export class YenvuiCardGroup extends LitElement {
     }
     connectedCallback() {
         super.connectedCallback();
-        this.addEventListener('click', this._handleStackClick, { capture: true });
         this._resizeObserver = new ResizeObserver(() => {
             if (this.stacked) {
                 requestAnimationFrame(() => this._applyStackedZIndex());
             }
         });
+        // A moved group gets a new observer but no slotchange (its children did not change), so observe them here.
+        if (this.hasUpdated) this._observeAssignedChildren();
     }
     disconnectedCallback() {
         super.disconnectedCallback();
-        this.removeEventListener('click', this._handleStackClick, { capture: true });
         if (this._resizeObserver) this._resizeObserver.disconnect();
         if (this._gestureController && typeof this._gestureController.abort === 'function') {
             this._gestureController.abort();
@@ -139,16 +140,18 @@ export class YenvuiCardGroup extends LitElement {
             requestAnimationFrame(() => this._applyStackedZIndex());
         }
     }
-    _handleSlotChange() {
-        const slot = this.shadowRoot.querySelector('slot');
-        if (slot) {
-            const children = slot.assignedElements({ flatten: true });
-            this._childCount = children.length;
-            if (this._resizeObserver) {
-                this._resizeObserver.disconnect();
-                children.forEach(c => this._resizeObserver.observe(c));
-            }
+    _observeAssignedChildren() {
+        const slot = this.shadowRoot?.querySelector('slot');
+        if (!slot) return;
+        const children = slot.assignedElements({ flatten: true });
+        this._childCount = children.length;
+        if (this._resizeObserver) {
+            this._resizeObserver.disconnect();
+            children.forEach(c => this._resizeObserver.observe(c));
         }
+    }
+    _handleSlotChange() {
+        this._observeAssignedChildren();
         if (this.stacked) {
             requestAnimationFrame(() => this._applyStackedZIndex());
         }

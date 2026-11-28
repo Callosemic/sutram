@@ -2,7 +2,7 @@ import ast
 import re
 from pathlib import Path
 from .core import PROJECT_ROOT, SUTRAM_DIR, YENVUI_DIR, report_violation, collect_unique_files
-from ..sutram_consumer_linter import iter_sutram_tags, load_declared_properties, undeclared_bindings
+from ..sutram_consumer_linter import iter_self_listeners_in_connected_callback, iter_sutram_tags, load_declared_properties, undeclared_bindings
 def check_sutram_rules():
     print("🔍 Sweeping Sutram Micro-Kernel & Domain Decoupling...")
     domain_leak_pattern = re.compile(
@@ -30,6 +30,17 @@ def check_sutram_rules():
         with open(filepath, "r", encoding="utf-8") as f:
             lines = f.readlines()
         content = "".join(lines)
+
+        # A listener a component puts on itself belongs in its constructor: connectedCallback runs again every time
+        # the element is moved in the DOM, so a listener added there piles up (sutram-card toggled its selection twice
+        # per tap after two moves). Listeners on other targets go through registerGlobalListener, which removes them.
+        for line_no, event in iter_self_listeners_in_connected_callback(content):
+            report_violation(
+                "SELF_LISTENER_IN_CONSTRUCTOR",
+                filepath,
+                line_no,
+                f"'{event}' listener added to the element itself in connectedCallback. Add it once in the constructor: connectedCallback runs again on every move, so the handler would run once per move."
+            )
 
         if "sutram" in filepath.parts:
             for tag, tag_line, attrs, names in iter_sutram_tags(content):

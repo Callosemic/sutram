@@ -45,6 +45,77 @@ ALLOWED_ENTITY_ACTION_KEYS = frozenset({
 })
 
 
+def mask_js_comments_and_strings(text):
+    """
+    Returns the text with the inside of every comment and string, template or regex-free literal blanked to spaces
+    (newlines and the quote characters kept), so braces and calls can be matched on code alone at unchanged offsets.
+    Template literals are blanked whole, ${...} expressions included; regex literals are not recognised.
+    """
+    out = list(text)
+    i, n = 0, len(text)
+    while i < n:
+        ch = text[i]
+        nxt = text[i + 1] if i + 1 < n else ''
+        if ch == '/' and nxt == '/':
+            j = text.find('\n', i)
+            j = n if j == -1 else j
+            for k in range(i, j):
+                out[k] = ' '
+            i = j
+        elif ch == '/' and nxt == '*':
+            j = text.find('*/', i + 2)
+            j = n if j == -1 else j + 2
+            for k in range(i, j):
+                if text[k] != '\n':
+                    out[k] = ' '
+            i = j
+        elif ch in '\'"`':
+            j = i + 1
+            while j < n and text[j] != ch:
+                if text[j] == '\\':
+                    j += 1
+                elif ch != '`' and text[j] == '\n':
+                    break
+                j += 1
+            for k in range(i + 1, min(j, n)):
+                if text[k] != '\n':
+                    out[k] = ' '
+            i = j + 1
+        else:
+            i += 1
+    return ''.join(out)
+
+
+SELF_LISTENER_CALL = re.compile(
+    r'\bthis\.addEventListener\s*\('
+    r'|\bthis\.registerGlobalListener\s*\(\s*[^,()]+,\s*this\s*,'
+)
+
+
+def iter_self_listeners_in_connected_callback(text):
+    """
+    Yields (line_no, event) for each listener a component adds to itself inside connectedCallback(), either
+    this.addEventListener(...) or this.registerGlobalListener(type, this, ...). connectedCallback runs again every
+    time the element is moved in the DOM, so such a listener runs once per move; it belongs in the constructor.
+    Comments and strings are masked first, so braces or listeners inside them are not counted.
+    """
+    code = mask_js_comments_and_strings(text)
+    for m in re.finditer(r'\bconnectedCallback\s*\(\s*\)\s*\{', code):
+        depth, i = 1, m.end()
+        while i < len(code) and depth:
+            if code[i] == '{':
+                depth += 1
+            elif code[i] == '}':
+                depth -= 1
+            i += 1
+        body_start, body_end = m.end(), i - 1
+        for call in SELF_LISTENER_CALL.finditer(code, body_start, body_end):
+            first_arg = text[call.start() + call.group(0).index('(') + 1:body_end]
+            name = re.match(r'\s*([\'"`])([^\'"`]*)\1', first_arg)
+            event = name.group(2) if name else 'a listener'
+            yield text[:call.start()].count('\n') + 1, event
+
+
 def iter_entity_action_objects(text):
     """Yields (line_number, key_name) for top-level keys inside entityActions: [ { ... } ] object literals."""
     for arr_match in re.finditer(r"\bentityActions\s*:\s*\[", text):
@@ -305,6 +376,13 @@ def run_consumer_lint(target_dir, allow_host_globals=False):
                         f"❌ [VIOLATION: ENTITY_ACTION_UNKNOWN_KEY] {filepath.as_posix()}:{act_line}\n"
                         f"   ↳ Unknown key '{key_name}' in entityActions declaration. Allowed keys: {', '.join(sorted(ALLOWED_ENTITY_ACTION_KEYS))}.\n"
                     )
+            for listen_line, event in iter_self_listeners_in_connected_callback(full_text):
+                violations_found += 1
+                print(
+                    f"❌ [VIOLATION: SELF_LISTENER_IN_CONSTRUCTOR] {filepath.as_posix()}:{listen_line}\n"
+                    f"   ↳ '{event}' listener added to the element itself in connectedCallback. Add it once in the constructor: "
+                    f"connectedCallback runs again every time the element is moved, so the handler would run once per move.\n"
+                )
             for vlist_match in re.finditer(r'<sutram-virtual-list\b[\s\S]*?</sutram-virtual-list>', full_text):
                 vlist_block = vlist_match.group(0)
                 card_tags = re.findall(r'<sutram-card\b', vlist_block)

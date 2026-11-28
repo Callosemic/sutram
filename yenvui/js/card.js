@@ -512,6 +512,7 @@ export class YenvuiCard extends YenvuiBase {
             if (this.contains(rel) || (this.shadowRoot && this.shadowRoot.contains(rel))) return;
             this._overlayActive = false;
         };
+        this.addEventListener('focusout', this._focusOutListener);
     }
     _initGestureController() {
         if (this._gestureController) return;
@@ -590,7 +591,6 @@ export class YenvuiCard extends YenvuiBase {
     connectedCallback() {
         super.connectedCallback();
         this.setAttribute('data-yv-card', '');
-        this.addEventListener('focusout', this._focusOutListener);
         document.addEventListener('yenvui-overlay-opened', this._overlayListener);
         this.registerOutsideClick(() => {
             if (this._overlayActive) this._overlayActive = false;
@@ -599,7 +599,6 @@ export class YenvuiCard extends YenvuiBase {
     }
     disconnectedCallback() {
         super.disconnectedCallback();
-        this.removeEventListener('focusout', this._focusOutListener);
         document.removeEventListener('yenvui-overlay-opened', this._overlayListener);
         if (this._stopBandObserver) {
             this._stopBandObserver();

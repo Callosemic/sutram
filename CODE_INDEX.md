@@ -81,7 +81,7 @@ sutram/
 │       │   └── class SutramDragCoordinator # Dual-mode spatial drag HUD coordinating tab docking, column reordering, window spanning, and popout ejection.
 │       ├── index.js                # Public Layer 2 barrel entrypoint exporting Sutram stores, offline engines, and UI primitives
 │       ├── inputs.js               # Standard form input elements (text, select, textarea, toggle, combobox, target binding, composer)
-│       │   ├── function bridgeInputEvents(BaseClass) # Event bridge wrapping chassis form inputs to emit sutram-input-changed
+│       │   ├── function bridgeInputEvents(BaseClass) # [stale?] Event bridge wrapping chassis form inputs to emit sutram-input-changed
 │       │   ├── class SutramInput   # Single-line text input bridged to Sutram event bus
 │       │   ├── class SutramSelect  # Dropdown select control bridged to Sutram event bus
 │       │   ├── class SutramTextarea # Multiline auto-sizing textarea bridged to Sutram event bus
@@ -110,31 +110,31 @@ sutram/
 │       │   ├── class SutramVirtualList # [stale?] Virtualized scroll list wrapper around lit-virtualizer with double-virtualization de-escalation.
 │       │   ├── function renderAdaptiveLabel({ icon = '', label = '', badge =...) # Renders a responsive icon + label or icon + badge pair based on available container width.
 │       │   ├── class SutramIcon    # 0.5 Semantic Icon & Layout Bricks
-│       │   ├── class SutramView    # Primary viewport container bridging zen-mode exit events to the Sutram event bus.
+│       │   ├── class SutramView    # [stale?] Primary viewport container bridging zen-mode exit events to the Sutram event bus.
 │       │   ├── class SutramStack   # Flexbox and auto-fit CSS Grid layout stack primitive.
 │       │   ├── class SutramSurface # Semantic container surface supporting panel, inset, tinted, floating, and banner variants.
 │       │   ├── class SutramActionBar # Responsive horizontal action bar that auto-collapses button labels on overflow.
-│       │   ├── class SutramSidebarLayout # Responsive split-pane sidebar and stage layout with mobile drawer collapse.
+│       │   ├── class SutramSidebarLayout # [stale?] Responsive split-pane sidebar and stage layout with mobile drawer collapse.
 │       │   ├── class SutramBtn     # Synchronous action button primitive.
 │       │   ├── class SutramProjectionWindowControls # Multi-window pop-out and dock-in toolbar control with pre-action save hooks.
 │       │   ├── class SutramAsyncBtn # State-aware asynchronous action button with offline read-only degradation, jobRoute execution, and 900ms confirmation holds.
 │       │   ├── class SutramStatusBar # 2.
-│       │   ├── class SutramToastContainer # 3.
+│       │   ├── class SutramToastContainer # [stale?] 3.
 │       │   ├── function formatTokenEstimate(tokens) # A token count for people: 384, 4.3k, 12k.
 │       │   ├── class SutramSelectionTray # [stale?] Multi-item selection staging tray with empty host collapse, slot-piercing adaptive chip width, fit-then-overflow bulk entity actions, and keepSelection-aware auto-clear.
 │       │   ├── class SutramCategorizedList # Categorized list container grouping items into SutramCategorySection and SutramCardGroup blocks.
 │       │   ├── class SutramFolderBrowser # Interactive directory tree browser with breadcrumb navigation and off-main-thread tree building.
-│       │   ├── class SutramModal   # 7.
-│       │   ├── class SutramWindow  # Grid-constrained floating window surface supporting column spanning, focus elevation, and tab docking.
+│       │   ├── class SutramModal   # [stale?] 7.
+│       │   ├── class SutramWindow  # [stale?] Grid-constrained floating window surface supporting column spanning, focus elevation, and tab docking.
 │       │   ├── class SutramFieldCard # Labeled form field card primitive with validation feedback and reset controls.
 │       │   ├── class SutramSettingsForm # Schema-driven settings form renderer supporting hierarchical scopes, repeaters, and action triggers.
 │       │   ├── class SutramGenericSettingsModal # Modal wrapper hosting SutramSettingsForm for extension and system configuration.
 │       │   ├── class SutramVariantBtn # Split button primitive for variant sets with last-used default resolution, keepDrawerOpen/keepSelection forwarding, and width reservation.
 │       │   ├── function computeFitActionCount(containerWidth, buttonWidths = [...) # Calculates how many action buttons fit within a container width before reserving space for the 3-dot overflow trigger.
 │       │   ├── class SutramEntityActions # [stale?] Fit-then-overflow entity action row and menu-bar broker supporting variant-set split buttons, post-render overflow clamping, keepSelection forwarding, and sectioned overflow dropdowns.
-│       │   ├── class SutramCard    # State-aware polymorphic card primitive with SelectionStore binding, 720px inline/drawer action tiers, and confirmation-gated drawer closure.
+│       │   ├── class SutramCard    # [stale?] State-aware polymorphic card primitive with SelectionStore binding, 720px inline/drawer action tiers, and confirmation-gated drawer closure.
 │       │   ├── class SutramCardGroup # 10.
-│       │   ├── class SutramSearchBar # 11.
+│       │   ├── class SutramSearchBar # [stale?] 11.
 │       │   ├── class SutramSpinner # [comment required]
 │       │   ├── class SutramEmptyState # [comment required]
 │       │   ├── class SutramBoard   # [comment required]
@@ -144,14 +144,14 @@ sutram/
 │       │   ├── class SutramScrubTrack # [comment required]
 │       │   ├── class SutramScrollView # [comment required]
 │       │   ├── class SutramToolbar # [comment required]
-│       │   ├── class SutramDropdown # Context popover menu with fuzzy search filtering and status-bar error event bridging.
+│       │   ├── class SutramDropdown # [stale?] Context popover menu with fuzzy search filtering and status-bar error event bridging.
 │       │   ├── class SutramTabs    # [comment required]
 │       │   ├── class SutramFilterDropdown # [comment required]
 │       │   ├── class SutramCollapsible # [comment required]
 │       │   ├── class SutramCategorySection # [comment required]
-│       │   ├── class SutramPill    # 13.
-│       │   ├── class SutramFilterGroup # Pill filter group wrapper bridging yenvui-filter-changed to filter-changed.
-│       │   ├── class SutramEditor  # CodeMirror 6 editor wrapper bridging change, selection, scroll, and link-clicked events with word-count plugin support.
+│       │   ├── class SutramPill    # [stale?] 13.
+│       │   ├── class SutramFilterGroup # [stale?] Pill filter group wrapper bridging yenvui-filter-changed to filter-changed.
+│       │   ├── class SutramEditor  # [stale?] CodeMirror 6 editor wrapper bridging change, selection, scroll, and link-clicked events with word-count plugin support.
 │       │   ├── class SutramSelectorModal # Fuzzy-searchable modal item picker powered by SutramWorkerBroker.
 │       │   ├── class SutramReportProjection # Multi-tab spatial report and log output viewer with text_blob entity actions.
 │       │   ├── class SutramDiffViewer # [stale?] 17.
@@ -217,11 +217,13 @@ sutram/
 │   ├── run_unit_tests.py           # CLI test runner for platform behavioral unit tests
 │   ├── sutram_consumer_linter.py   # Reusable static analysis script for consumer UDF compliance
 │   │   ├── def strip_lit_expressions(line) # Replaces every Lit ${...} expression on a line with an empty '${}' (brace-balanced, so arrow functions and object literals inside bindings a...
+│   │   ├── def mask_js_comments_and_strings(text) # Returns the text with the inside of every comment and string, template or regex-free literal blanked to spaces (newlines and the quote chara...
+│   │   ├── def iter_self_listeners_in_connected_callback(text) # Yields (line_no, event) for each listener a component adds to itself inside connectedCallback(), either this.addEventListener(...) or this.r...
 │   │   ├── def iter_entity_action_objects(text) # Yields (line_number, key_name) for top-level keys inside entityActions array declarations.
 │   │   ├── def iter_sutram_tags(text) # Yields every <sutram-*> opening tag with its line, attribute text, and names-only text; multi-line and ${...}-safe.
 │   │   ├── def load_declared_properties(sutram_root) # Maps each sutram-* tag to its declared properties and reflected attributes, through inheritance, mixins, chassis aliases and passthrough tags.
 │   │   ├── def undeclared_bindings(tag, attrs, declared) # Bindings on a sutram tag that name no declared property or attribute, so they would do nothing.
-│   │   ├── def run_consumer_lint(target_dir, allow_host_globals) # Sweeps a consumer frontend directory for Sutram/yenVUI compliance; tag-level rules read whole tags.
+│   │   ├── def run_consumer_lint(target_dir, allow_host_globals) # [stale?] Sweeps a consumer frontend directory for Sutram/yenVUI compliance; tag-level rules read whole tags.
 │   │   └── def check_host_domain_decoupling(target_dir) # Fitness Function: Enforces pure host-neutral Inversion of Control.
 │   └── unit/                       # Behavioral unit and integration tests for the Sutram runtime
 │       ├── __init__.py             # Unit test package initializer
@@ -235,7 +237,8 @@ sutram/
 │       │   └── class MemoryStorage # [comment required]
 │       ├── test_consumer_linter.py # Tests the consumer linter: Lit bindings in button labels, whole-tag rules across lines, and undeclared property bindings
 │       │   ├── class TestConsumerLinterButtonLabels(unittest.TestCase) # SUTRAM_BUTTON_DECLARATIVE_LABEL_MANDATE must ignore '=>' and '>' inside Lit ${...} bindings.
-│       │   └── class TestConsumerLinterWholeTags(unittest.TestCase) # Tag-level rules read whole tags; undeclared bindings and unknown entityActions schema keys are flagged.
+│       │   ├── class TestConsumerLinterWholeTags(unittest.TestCase) # Tag-level rules read whole tags; undeclared bindings and unknown entityActions schema keys are flagged.
+│       │   └── class TestSelfListenerInConstructor(unittest.TestCase) # SELF_LISTENER_IN_CONSTRUCTOR: a listener a component adds to itself in connectedCallback runs once per move.
 │       └── test_sutram_registry.py # Node.js and Python behavioral tests for StoreRegistry, ExtensionRegistry, and utilities
 │           └── class TestSutramRegistry(unittest.TestCase) # [comment required]
 └── yenvui/                         # Edge-Native presentation chassis and Web Component UI library
