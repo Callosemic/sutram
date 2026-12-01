@@ -2,6 +2,19 @@
 
 <!-- version list -->
 
+## v2.14.0 (2026-12-01)
+
+### Chores
+
+- Sweep remaining state
+  ([`ddea8e5`](https://github.com/Callosemic/sutram/commit/ddea8e551468351a5f69317ea9008791d34699ef))
+
+### Features
+
+- **styles**: Add :host([flex]) flex-column rule to shared styles
+  ([`d165acc`](https://github.com/Callosemic/sutram/commit/d165acc2ef22da89daf020011f6ed168bcee6716))
+
+
 ## v2.13.1 (2026-11-27)
 
 ### Bug Fixes
