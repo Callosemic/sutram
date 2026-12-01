@@ -11,6 +11,14 @@ export const sharedStyles = css`
         -webkit-text-size-adjust: 100%;
         text-size-adjust: 100%;
     }
+    :host([flex]) {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 0%;
+        min-height: 0;
+        min-width: 0;
+        width: 100%;
+    }
     * { 
         box-sizing: border-box;
         -webkit-text-size-adjust: 100%;
