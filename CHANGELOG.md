@@ -2,6 +2,19 @@
 
 <!-- version list -->
 
+## v2.15.0 (2026-12-06)
+
+### Chores
+
+- **tracker**: Archive old changelog entries; add the SutramApiError changelog epic
+  ([`3ae07c1`](https://github.com/Callosemic/sutram/commit/3ae07c1630efb636111052af434b3e3d9bb377d2))
+
+### Features
+
+- **client**: JSON helpers reject with SutramApiError carrying status and body
+  ([`9cded71`](https://github.com/Callosemic/sutram/commit/9cded71f528c1195867a39c87a2438e0b0f8347e))
+
+
 ## v2.14.0 (2026-12-01)
 
 ### Chores
