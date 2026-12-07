@@ -2135,5 +2135,48 @@ console.log('RECONNECT_LISTENER_TESTS_PASSED');
         self.assertIn("RECONNECT_LISTENER_TESTS_PASSED", res.stdout, res.stderr)
 
 
+    def test_json_helpers_throw_sutram_api_error_with_status_and_body(self):
+        """getJson/postJson/deleteJson reject with SutramApiError carrying HTTP status and parsed JSON body (or {})."""
+        test_mjs = r"""
+import assert from 'node:assert/strict';
+const { AkasaBackendAdapter, SutramApiError } = await import('sutram/client.js');
+
+const adapter = new AkasaBackendAdapter({
+    fetchImpl: async (url) => {
+        if (String(url).includes('needs_approval')) {
+            return new Response(JSON.stringify({ status: 'needs_approval', repo: 'alpha' }), { status: 403 });
+        }
+        return new Response('Internal Server Error', { status: 500 });
+    },
+    getActiveScope: () => 'default'
+});
+
+await assert.rejects(
+    () => adapter.postJson('testing/needs_approval', {}),
+    (err) => {
+        assert.ok(err instanceof Error && err instanceof SutramApiError);
+        assert.equal(err.status, 403);
+        assert.deepEqual(err.body, { status: 'needs_approval', repo: 'alpha' });
+        assert.equal(err.message, 'HTTP 403');
+        return true;
+    }
+);
+
+await assert.rejects(
+    () => adapter.getJson('testing/boom'),
+    (err) => {
+        assert.ok(err instanceof Error && err instanceof SutramApiError);
+        assert.equal(err.status, 500);
+        assert.deepEqual(err.body, {});
+        assert.equal(err.message, 'HTTP 500');
+        return true;
+    }
+);
+console.log('SUTRAM_API_ERROR_OK');
+"""
+        res = self._run_node_script(test_mjs)
+        self.assertIn("SUTRAM_API_ERROR_OK", res.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

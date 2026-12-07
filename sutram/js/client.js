@@ -5,6 +5,16 @@ import { StoreRegistry } from './sutram_sdk.js';
 import { createJobPoller } from './poller.js';
 import { OfflineHttpProvider } from './offline.js';
 
+export class SutramApiError extends Error {
+    constructor(status, body = {}, message = null) {
+        const safeBody = (body && typeof body === 'object') ? body : {};
+        super(message || safeBody.error || `HTTP ${status}`);
+        this.name = 'SutramApiError';
+        this.status = status;
+        this.body = safeBody;
+    }
+}
+
 export const REQUIRED_BACKEND_ADAPTER_METHODS = [
     'bootstrap',
     'fetchRaw',
@@ -474,22 +484,24 @@ export class AkasaBackendAdapter extends SutramBackendAdapter {
         return this._dispatchScoped(path, { ...options, method: 'DELETE' }, scopeId);
     }
 
-    async getJson(path, options = {}, scopeId = null) {
-        const res = await this.get(path, options, scopeId);
-        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
+    async _readJsonResponse(res) {
+        if (!res.ok) {
+            const body = await res.json().catch(() => ({}));
+            throw new SutramApiError(res.status, body);
+        }
         return res.json();
+    }
+
+    async getJson(path, options = {}, scopeId = null) {
+        return this._readJsonResponse(await this.get(path, options, scopeId));
     }
 
     async postJson(path, payload = {}, options = {}, scopeId = null) {
-        const res = await this.post(path, payload, options, scopeId);
-        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
-        return res.json();
+        return this._readJsonResponse(await this.post(path, payload, options, scopeId));
     }
 
     async deleteJson(path, options = {}, scopeId = null) {
-        const res = await this.delete(path, options, scopeId);
-        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
-        return res.json();
+        return this._readJsonResponse(await this.delete(path, options, scopeId));
     }
 }
 

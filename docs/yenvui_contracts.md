@@ -200,4 +200,5 @@ Host applications mounting Sutram against authenticated or multi-tenant backends
 
 *   **Required Methods (`REQUIRED_BACKEND_ADAPTER_METHODS`):** `bootstrap`, `fetchRaw`, `request`, `resolveScopedUrl`, `probeHealth`, `getBuildId`, `pollJob`, `connectStream`.
 *   **Validation:** `validateBackendAdapter(adapter)` throws `[Sutram Boot Error]` if any required method is missing.
+*   **Structured Error Contract (`SutramApiError`):** `AkasaBackendAdapter` JSON helpers (`getJson`, `postJson`, `deleteJson`) reject non-OK HTTP responses with `SutramApiError` (`extends Error`), carrying `status` (HTTP status code), `body` (parsed JSON object or `{}`), and `message` (`body.error` or `HTTP <status>`).
 *   **Implementations:** `SutramBackendAdapter` (minimal base adapter) and `AkasaBackendAdapter` (token header injection, single-flight 401 re-authentication, `X-Akasa-Build-ID` / `X-Sutram-Build-ID` passive build sniffing, per-scope `AbortController` signals, `OfflineHttpProvider` delegation, scope-guarded `pollJob`, and `EventSource` `connectStream`).
