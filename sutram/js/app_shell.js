@@ -4,12 +4,15 @@ import { SutramElement, ExtensionRegistry, LayoutStore, StoreRegistry, columnCou
 import { computeFitActionCount } from './primitives.js';
 import { sharedStyles } from './shared_styles.js';
 import { debounce } from './utils.js';
-import { SutramProjectionCompiler, SutramProjectionPool } from './projection_engine.js';
+import { SutramProjectionCompiler, SutramProjectionPool, migrateLayoutPins, pinMatchesSlot } from './projection_engine.js';
+import { COLUMN_ORDER, visibleColumns, normalizeLayoutRatios, trackWindow, ProjectionVisibilityTracker } from './projection_visibility.js';
+
+export { pinMatchesSlot };
 import './drag-coordinator.js';
 import { physics } from 'sutram-chassis';
 const { YenvuiGestureController, YenvuiViewportGuard, getDeepElementFromPoint } = physics;
 const getSpatialMetrics = (capacity, activeViewport, layoutRatios) => {
-    const rawLayout = (Array.isArray(layoutRatios) && layoutRatios.length > 0) ? layoutRatios : [1, 1, 1];
+    const rawLayout = normalizeLayoutRatios(layoutRatios);
     const layout = capacity === 1 ? rawLayout.map(() => 1) : rawLayout;
     const safeViewport = Math.max(0, Math.min(activeViewport, layout.length - capacity));
     const activeSum = layout.slice(safeViewport, safeViewport + capacity).reduce((a, b) => a + b, 0) || 1;
@@ -36,26 +39,6 @@ const getSpatialMetrics = (capacity, activeViewport, layoutRatios) => {
     };
 };
 
-export const pinMatchesSlot = (pin, slotOrId) => {
-    if (!pin || !slotOrId) return false;
-    const targetId = typeof slotOrId === 'string' ? slotOrId : (slotOrId.id || '');
-    const targetRaw = typeof slotOrId === 'object' && slotOrId.rawId
-        ? slotOrId.rawId
-        : (targetId.includes('://') ? targetId : (targetId.includes(':') ? targetId.split(':').slice(1).join(':') : targetId));
-    const targetExt = typeof slotOrId === 'object' && slotOrId.extName
-        ? slotOrId.extName
-        : (!targetId.includes('://') && targetId.includes(':') ? targetId.split(':')[0] : null);
-
-    if (pin.id === targetId) return true;
-    if (pin.rawId && pin.rawId === targetRaw && (!targetExt || !pin.extName || pin.extName === targetExt)) return true;
-    if (targetExt && pin.id === targetRaw && (!pin.extName || pin.extName === targetExt)) return true;
-    if (pin.id && !pin.id.includes('://') && pin.id.includes(':')) {
-        const [pExt, pRaw] = pin.id.split(':');
-        if (pRaw === targetRaw && (!targetExt || pExt === targetExt)) return true;
-    }
-    if (pin.id === targetRaw && !targetExt) return true;
-    return false;
-};
 
 export class SutramAppShell extends SutramElement {
     static properties = {
@@ -303,6 +286,8 @@ export class SutramAppShell extends SutramElement {
         super();
         this._layoutConfig = [];
         this._projectionPool = new SutramProjectionPool();
+        // What each render drew on screen, and the shown/hidden diff over renders (ADR-0037).
+        this._visibility = new ProjectionVisibilityTracker();
         this.variant = 'standard';
         this._spatialState = { capacity: 3, focusedColumn: 'center', mobileViewportIndex: 1, layoutRatios: null, columns: { left: { pinned: [] }, center: { pinned: [] }, right: { pinned: [] } } };
         this._colTabsWidths = { left: 0, center: 0, right: 0 };
@@ -471,7 +456,7 @@ export class SutramAppShell extends SutramElement {
                                         }));
                                     }
                                 }
-                            } else if (['left', 'center', 'right'].includes(targetZone) && targetZone !== sourceCol && !entity?.windowOnly) {
+                            } else if (COLUMN_ORDER.includes(targetZone) && targetZone !== sourceCol && !entity?.windowOnly) {
                                 const destCol = targetZone;
                                 if (sourceCol === 'window') layout.closeWindow(entity.id);
                                 else if (sourceCol) layout.unpinFromColumn(sourceCol, entity.id);
@@ -499,15 +484,19 @@ export class SutramAppShell extends SutramElement {
         [this._dragController, this._dotDragController].forEach(ctrl => {
             if (ctrl && typeof ctrl.abort === 'function') ctrl.abort();
         });
+        this._visibility.reset(); // a reconnected shell starts as on its first render (ADR-0037)
+    }
+    /** The ids of the projections on screen after the last render (ADR-0037). */
+    get visibleProjections() {
+        return this._visibility.visible;
     }
     updated(changedProperties) {
         super.updated(changedProperties);
+        this._visibility.commitStaged(this._projectionPool.lastPassCreated);
         const track = this.shadowRoot.querySelector('.spatial-track');
         if (track) {
-            const capacity = this._spatialState?.capacity || 3;
-            const index = this._spatialState?.mobileViewportIndex ?? 1;
-            const layoutRatios = this._spatialState?.layoutRatios || [1, 1, 1];
-            const metrics = getSpatialMetrics(capacity, index, layoutRatios);
+            const { capacity, viewport, layoutRatios } = trackWindow(this._spatialState);  // as visibleColumns() reads it
+            const metrics = getSpatialMetrics(capacity, viewport, layoutRatios);
 
             if (!this._isPanningTrack) {
                 track.style.transform = `translateX(${metrics.getTrackOffset()})`;
@@ -713,78 +702,9 @@ export class SutramAppShell extends SutramElement {
             );
             if (layoutStore && !registry.isBooting && !isSwapping) {
                 const state = layoutStore.getState();
-                let changed = false;
-                const migrationMap = {};
-                const newCols = { ...state.columns };
                 const isExtActive = (extName) => typeof registry._filterPredicate === 'function' ? registry._filterPredicate(extName) : true;
                 const subSlots = this._layoutConfig.filter(s => s.slot === 'slots:sub-navigation');
-
-                ['left', 'center', 'right'].forEach(col => {
-                    if (!newCols[col] || !newCols[col].pinned) return;
-                    const validPins = newCols[col].pinned
-                        .filter(p => !p.extName || isExtActive(p.extName))
-                        .map(p => {
-                            const slotDef = subSlots.find(s => pinMatchesSlot(p, s));
-
-                            if (slotDef) {
-                                if (p.id !== slotDef.id) {
-                                    migrationMap[p.id] = slotDef.id;
-                                    changed = true;
-                                }
-                                const needsMetadataSync = slotDef.icon !== p.icon || slotDef.label !== p.label || slotDef.intent !== p.intent || slotDef.rawId !== p.rawId || p.id !== slotDef.id;
-                                if (needsMetadataSync) {
-                                    changed = true;
-                                    return {
-                                        ...p,
-                                        id: slotDef.id,
-                                        rawId: slotDef.rawId || slotDef.id,
-                                        extName: slotDef.extName,
-                                        icon: slotDef.icon || p.icon,
-                                        label: slotDef.label || p.label,
-                                        intent: slotDef.intent || p.intent
-                                    };
-                                }
-                            }
-                            return p;
-                        });
-
-                    if (validPins.length !== newCols[col].pinned.length || changed) {
-                        newCols[col] = { ...newCols[col], pinned: validPins };
-                        if (newCols[col].active && migrationMap[newCols[col].active]) {
-                            newCols[col].active = migrationMap[newCols[col].active];
-                            changed = true;
-                        } else if (newCols[col].active && !validPins.some(p => pinMatchesSlot(p, newCols[col].active))) {
-                            newCols[col].active = validPins.length > 0 ? validPins[0].id : null;
-                            changed = true;
-                        }
-                        if (Array.isArray(newCols[col].history)) {
-                            newCols[col].history = newCols[col].history.map(h => migrationMap[h] || h);
-                        }
-                    }
-                });
-                const rawWindows = state.windows || [];
-                const activeWindows = rawWindows.filter(w => !w.extName || isExtActive(w.extName));
-                if (activeWindows.length !== rawWindows.length) {
-                    changed = true;
-                }
-                let newWindows = activeWindows.map(w => {
-                    const slotDef = subSlots.find(s => s.id === w.id || (w.extName && s.extName === w.extName && s.rawId === w.id));
-                    if (slotDef && w.id !== slotDef.id) {
-                        migrationMap[w.id] = slotDef.id;
-                        changed = true;
-                        return { ...w, id: slotDef.id, rawId: slotDef.rawId, extName: slotDef.extName, icon: slotDef.icon || w.icon, label: slotDef.label || w.label };
-                    }
-                    return w;
-                });
-
-                let newFocusHistory = (state.focusHistory || []).map(f => {
-                    if (f && f.id && migrationMap[f.id]) {
-                        changed = true;
-                        return { ...f, id: migrationMap[f.id] };
-                    }
-                    return f;
-                });
-
+                const { changed, migrationMap, columns: newCols, windows: newWindows, focusHistory: newFocusHistory } = migrateLayoutPins(state, subSlots, isExtActive);
                 if (changed) {
                     layoutStore.setState({
                         columns: newCols,
@@ -864,7 +784,7 @@ export class SutramAppShell extends SutramElement {
             children.forEach(child => {
                 let existingCol = null;
                 if (this._spatialState && this._spatialState.columns) {
-                    for (const colId of ['left', 'center', 'right']) {
+                    for (const colId of COLUMN_ORDER) {
                         if (this._spatialState.columns[colId]?.pinned?.some(p => pinMatchesSlot(p, child))) {
                             existingCol = colId;
                             break;
@@ -883,7 +803,7 @@ export class SutramAppShell extends SutramElement {
                         const layoutState = window.Sutram?.stores?.Layout?.getState();
                         let existingColDown = null;
                         if (layoutState && layoutState.columns) {
-                            for (const colId of ['left', 'center', 'right']) {
+                            for (const colId of COLUMN_ORDER) {
                                 if (layoutState.columns[colId]?.pinned?.some(p => pinMatchesSlot(p, child))) {
                                     existingColDown = colId;
                                     break;
@@ -897,7 +817,7 @@ export class SutramAppShell extends SutramElement {
                         let existingColClick = null;
                         let existingPin = null;
                         if (layoutState && layoutState.columns) {
-                            for (const colId of ['left', 'center', 'right']) {
+                            for (const colId of COLUMN_ORDER) {
                                 existingPin = layoutState.columns[colId]?.pinned?.find(p => pinMatchesSlot(p, child));
                                 if (existingPin) {
                                     existingColClick = colId;
@@ -945,12 +865,7 @@ export class SutramAppShell extends SutramElement {
     }
     /** Whether a column is inside the visible window of the track (its capacity and viewport). */
     _isColumnOnScreen(colId) {
-        const idx = { left: 0, center: 1, right: 2 }[colId];
-        if (idx === undefined) return false;
-        const { capacity = 3, mobileViewportIndex = 1 } = this._spatialState || {};
-        const count = (this._spatialState?.layoutRatios || [1, 1, 1]).length;
-        const first = Math.max(0, Math.min(mobileViewportIndex, count - capacity));
-        return idx >= first && idx < first + capacity;
+        return visibleColumns(this._spatialState).includes(colId);
     }
     _handleSubTabClick(subId) {
         let targetCol = null;
@@ -959,7 +874,7 @@ export class SutramAppShell extends SutramElement {
 
         if (window.Sutram?.stores?.Layout) {
             const layout = window.Sutram.stores.Layout.getState();
-            for (const col of ['left', 'center', 'right']) {
+            for (const col of COLUMN_ORDER) {
                 const foundPin = layout.columns[col]?.pinned.find(p => pinMatchesSlot(p, subId));
                 if (foundPin) {
                     targetCol = col;
@@ -1093,7 +1008,7 @@ export class SutramAppShell extends SutramElement {
         if (window.Sutram?.stores?.Layout) {
             const layout = window.Sutram.stores.Layout.getState();
             layout.setMobileViewport(index);
-            const cols = ['left', 'center', 'right'];
+            const cols = COLUMN_ORDER;
             const targetCol = cols[index];
             if (targetCol) {
                 layout.setFocusedColumn(targetCol);
@@ -1107,6 +1022,9 @@ export class SutramAppShell extends SutramElement {
         this._projectionPool.beginPass();
         const getDynamicNode = (componentTag, subId = null, props = null) =>
             this._projectionPool.resolve(componentTag, subId, props);
+        // What this render puts on screen (id to surface), staged only if it completes (ADR-0037).
+        const renderedVisible = new Map();
+        const screenColumns = visibleColumns(this._spatialState);  // the same window as the track below (trackWindow)
 
         const registry = window.ExtensionRegistry || ExtensionRegistry;
         const isOffline = window.Sutram?.stores?.Environment?.getState()?.isOffline || false;
@@ -1128,7 +1046,8 @@ export class SutramAppShell extends SutramElement {
                 });
             });
         }
-        const { capacity, mobileViewportIndex, focusedColumn } = this._spatialState || { capacity: 3, mobileViewportIndex: 1, focusedColumn: 'center' };
+        const { capacity, viewport: mobileViewportIndex, layoutRatios } = trackWindow(this._spatialState);  // one window for geometry and visibility
+        const focusedColumn = this._spatialState?.focusedColumn || 'center';
         const viewportMode = capacity === 1 ? 'mobile' : (capacity === 2 ? 'tablet' : 'desktop');
 
         const colDefinitions = [
@@ -1137,10 +1056,8 @@ export class SutramAppShell extends SutramElement {
             { id: 'right', label: 'Right Flank' }
         ];
 
-        const layoutRatios = this._spatialState.layoutRatios || [1, 1, 1];
         const metrics = getSpatialMetrics(capacity, mobileViewportIndex, layoutRatios);
-        const safeViewport = Math.max(0, Math.min(mobileViewportIndex, layoutRatios.length - capacity));
-        const lastVisibleColIdx = Math.min(colDefinitions.length - 1, safeViewport + capacity - 1);
+        const lastVisibleColIdx = COLUMN_ORDER.indexOf(screenColumns[screenColumns.length - 1]);
         const showPositionBar = capacity < layoutRatios.length;
         // Apply viewport to the host to ensure child elements correctly execute :host-context CSS rules
         this.dataset.viewport = viewportMode;
@@ -1167,6 +1084,7 @@ export class SutramAppShell extends SutramElement {
             if (activeSlot) {
                 if (activeSlot.allow_popout) {
                     singleNode = getDynamicNode(activeSlot.component, activeSlot.id);
+                    if (singleNode) renderedVisible.set(activeSlot.id, singleNode);
                 } else {
                     singleNode = html`
                         <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; height: 100%; padding: 40px; text-align: center; color: var(--text-muted); box-sizing: border-box; font-family: var(--font-mono, monospace);">
@@ -1185,6 +1103,7 @@ export class SutramAppShell extends SutramElement {
                     : null;
                 const targetComponent = customEditor?.component || hookComponent || 'sutram-editor';
                 singleNode = getDynamicNode(targetComponent, activeId);
+                if (singleNode) renderedVisible.set(activeId, singleNode);
             }
 
             const popoutHtml = html`
@@ -1199,6 +1118,7 @@ export class SutramAppShell extends SutramElement {
                 </div>
             `;
             this._projectionPool.commitPass();
+            this._visibility.stage(renderedVisible);
             return popoutHtml;
         }
 
@@ -1207,7 +1127,7 @@ export class SutramAppShell extends SutramElement {
                 ${showPositionBar ? html`
                     <div class="position-bar" @pointerdown=${(e) => this._handleDotDragStart(e)}>
                         ${layoutRatios.map((ratio, segIdx) => {
-                            const isOnScreen = segIdx >= safeViewport && segIdx < safeViewport + capacity;
+                            const isOnScreen = screenColumns.includes(COLUMN_ORDER[segIdx]);
                             const targetViewport = Math.max(0, Math.min(segIdx, layoutRatios.length - capacity));
                             const colId = colDefinitions[segIdx]?.id || 'center';
                             const colPins = this._spatialState?.columns?.[colId]?.pinned || [];
@@ -1465,6 +1385,7 @@ export class SutramAppShell extends SutramElement {
                                 ${colSubSlots.map(sub => {
                                     const isActive = activeSubInCol && pinMatchesSlot(sub, activeSubInCol.id);
                                     const node = getDynamicNode(sub.component, sub.id);
+                                    if (node && isActive && screenColumns.includes(col.id)) renderedVisible.set(sub.id, node);
 
                                     return html`
                                         <div class="projection-mount-slot" style="display: ${isActive ? 'flex' : 'none'}; flex-direction: column; flex: 1; height: 100%; min-height: 0; overflow: hidden;" data-ext="${sub.extName}" data-offline-mode="${(typeof registry.getExtension === 'function' ? registry.getExtension(sub.extName)?.offline_mode : null) || 'none'}">
@@ -1484,11 +1405,16 @@ export class SutramAppShell extends SutramElement {
                     <!-- Grid-Constrained Window Surfaces -->
                     <div class="windowed-surfaces" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 500;">
                         ${(this._spatialState.windows || []).map(win => {
-                            const colIdxMap = { left: 0, center: 1, right: 2 };
-                            const colIdx = colIdxMap[win.anchorCol || 'center'] ?? 1;
-                            let safeSpan = Math.min(win.span || 1, 3 - colIdx);
+                            const anchorIdx = COLUMN_ORDER.indexOf(win.anchorCol || 'center');
+                            const colIdx = anchorIdx === -1 ? 1 : anchorIdx;
+                            let safeSpan = Math.min(win.span || 1, COLUMN_ORDER.length - colIdx);
                             safeSpan = Math.min(safeSpan, capacity);
-                            const bounds = metrics.getWinBounds(colIdx, safeSpan, layoutRatios);
+                            const bounds = metrics.getWinBounds(colIdx, safeSpan);
+                            const winNode = getDynamicNode(win.component, win.id, win.props);
+                            // A window moves with the track: it is on screen when any column it spans is.
+                            if (winNode && COLUMN_ORDER.slice(colIdx, colIdx + safeSpan).some(c => screenColumns.includes(c))) {
+                                renderedVisible.set(win.id, winNode);
+                            }
 
                             return html`
                             <div style="position: absolute; left: ${bounds.left}; width: ${bounds.width}; top: 0; bottom: 0; pointer-events: auto; z-index:${win.z || 1000}; transition: left 0.3s cubic-bezier(0.2, 0.9, 0.2, 1), width 0.3s cubic-bezier(0.2, 0.9, 0.2, 1);">
@@ -1519,7 +1445,7 @@ export class SutramAppShell extends SutramElement {
                                     this.requestUpdate();
                                 }
                             }}>
-                            ${getDynamicNode(win.component, win.id, win.props)}
+                            ${winNode}
                         </sutram-window>
                             </div>
                         `;})}
@@ -1538,6 +1464,7 @@ export class SutramAppShell extends SutramElement {
             </sutram-drag-coordinator>
         `;
         this._projectionPool.commitPass();
+        this._visibility.stage(renderedVisible);
         return finalHtml;
         } catch(err) {
             console.error("[Telemetry] AppShell render error:", err);

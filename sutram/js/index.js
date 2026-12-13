@@ -7,7 +7,9 @@ export * from './client.js';
 export * from './offline.js';
 export * from './poller.js';
 export * from './shortcuts.js';
-export * from './projection_engine.js';
+// migrateLayoutPins stays internal to the shell (ADR-0037 split); the rest of projection_engine is public.
+export { SutramProjectionCompiler, SutramProjectionPool, pinMatchesSlot } from './projection_engine.js';
+export { visibleColumns, COLUMN_ORDER } from './projection_visibility.js';
 export * from './drag-coordinator.js';
 export * from './app_shell.js';
 export * from './shared_styles.js';

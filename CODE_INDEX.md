@@ -52,6 +52,7 @@ sutram/
 │   │   ├── 0034_fit_then_overflow_entity_actions_card_width_tiers_and_variant_sets.md # ADR-0034: Fit-Then-Overflow Entity Action Rows, Self-Measured 720px Card Width Tiers, Variant-Set Split Buttons, and 900ms Confirmation Holds
 │   │   ├── 0035_single_row_column_headers_position_bar_slot_observation_and_click_suppression.md # Draft ADR-0035 documenting single-row spatial column headers, the 4px top position bar, post-render overflow clamping, slot-piercing contain...
 │   │   ├── 0036_column_bands.md    # ADR-0036.
+│   │   ├── 0037_projection_visibility.md # ADR-0037: the shell tells surfaces when they come on screen or leave it (onProjectionShown and onProjectionHidden), from what render drew.
 │   │   └── archived/               # Deeply embedded baseline architectural records preserved for historical reference
 │   │       ├── 0001_sutram_ioc_microkernel_architecture.md # ADR-0001: IoC microkernel and slot layout architecture
 │   │       ├── 0002_sutram_bootloader_and_resilience_patterns.md # ADR-0002: Stage 1 bootloader and error boundary standards
@@ -63,9 +64,8 @@ sutram/
 ├── sutram/                         # Core Sutram IoC Micro-Kernel runtime
 │   └── js/                         # Pure ES module frontend runtime kernel and utilities
 │       ├── app_shell.js            # Declarative web component app shell and tab layout router
-│       │   ├── function getSpatialMetrics(capacity, activeViewport, layout...) # Computes proportional column widths, track offsets, and window bounds across 1-3 column capacities.
-│       │   ├── function pinMatchesSlot(pin, slotOrId) # Evaluates whether a pinned projection entry matches a layout slot definition or target identifier.
-│       │   └── class SutramAppShell # Top-level 3-column spatial viewport shell coordinating single-row column headers, chip-row tab launchers, whole-header column panning, intent position bar, projection pooling, and windowed surfaces.
+│       │   ├── function getSpatialMetrics(capacity, activeViewport, layout...) # Computes proportional column widths, track offsets, and window bounds using normalized layout ratios across 1-3 column capacities.
+│       │   └── class SutramAppShell # Top-level 3-column spatial viewport shell coordinating single-row column headers, chip-row tab launchers, whole-header column panning, intent position bar, projection pooling, visibility hooks, and windowed surfaces.
 │       ├── chassis_adapter.js      # Composite DAG tree and corner-pinned floating telemetry HUD primitives
 │       │   ├── class SutramDagTree # Universal wavefront and hierarchy DAG tree visualization primitive.
 │       │   └── class SutramFloatingHud # Corner-pinned collapsible status and telemetry HUD drawer.
@@ -159,7 +159,15 @@ sutram/
 │       │   └── class SutramSubtabMenu # Column left-pinned view sub-tab header menu rendering a 4-part column-jump and refresh quick bar alongside group-scoped bulk actions, flattened variant sets, extraContentNodes view controls, and view menu actions.
 │       ├── projection_engine.js    # Declarative layout projection compiler (SutramProjectionCompiler)
 │       │   ├── class SutramProjectionCompiler # Compiles and sorts declarative layout slots by primary navigation priority and registry order.
-│       │   └── class SutramProjectionPool # Manages lifecycle and caching of UI components to support efficient declarative layout projection.
+│       │   ├── class SutramProjectionPool # Manages generational mark-and-sweep lifecycle, per-pass creation tracking, and caching of projection DOM nodes.
+│       │   ├── function pinMatchesSlot(pin, slotOrId) # Evaluates whether a pinned projection entry matches a layout slot definition or target identifier.
+│       │   └── function migrateLayoutPins(state, subSlots, isExtActive) # Drops inactive extension pins/windows and migrates legacy projection ids to canonical slot ids across columns, history, windows, and focusHistory.
+│       ├── projection_visibility.js # Which columns are on screen (visibleColumns) and the tracker that diffs rendered surfaces to invoke onProjectionShown and onProjectionHidden (ADR-0037).
+│       │   ├── function normalizeLayoutRatios(layoutRatios) # The layout's ratios, one positive number per column; anything else reads as equal thirds.
+│       │   ├── function trackWindow(layoutState) # The track's window, read once from a layout state: how many columns it shows, the first one, the ratios and the columns themselves.
+│       │   ├── function visibleColumns(layoutState) # Returns the ordered column ids currently inside the track's visible window.
+│       │   ├── function callHook(node, hook) # Safely invokes an optional surface visibility hook and logs synchronous throws or rejected promises.
+│       │   └── class ProjectionVisibilityTracker # Diffs staged render visibility against the previous pass to fire transition-only surface hooks and visibility-change events.
 │       ├── shared_styles.js        # Lit CSS intent tokens, presentation primitives, and theme styles
 │       ├── shortcuts.js            # Centralized context-aware keydown shortcut router
 │       │   └── function initShortcutRouter(registry, getActiveContexts) # sutram/js/shortcuts.js Centralized hierarchical shortcut router
@@ -240,6 +248,8 @@ sutram/
 │       │   ├── class TestConsumerLinterButtonLabels(unittest.TestCase) # SUTRAM_BUTTON_DECLARATIVE_LABEL_MANDATE must ignore '=>' and '>' inside Lit ${...} bindings.
 │       │   ├── class TestConsumerLinterWholeTags(unittest.TestCase) # Tag-level rules read whole tags; undeclared bindings and unknown entityActions schema keys are flagged.
 │       │   └── class TestSelfListenerInConstructor(unittest.TestCase) # SELF_LISTENER_IN_CONSTRUCTOR: a listener a component adds to itself in connectedCallback runs once per move.
+│       ├── test_projection_visibility.py # Tests for ADR-0037: on-screen columns, hooks on transitions only, surfaces created in the same render, rekeys, throwing hooks, and the shell...
+│       │   └── class TestProjectionVisibility(unittest.TestCase) # Behavioral tests verifying trackWindow, visibleColumns, ProjectionVisibilityTracker transitions, pool creation tracking, barrel exports, and pin migration.
 │       └── test_sutram_registry.py # Node.js and Python behavioral tests for StoreRegistry, ExtensionRegistry, and utilities
 │           └── class TestSutramRegistry(unittest.TestCase) # Contains behavioral tests for Sutram registry lifecycles, component contracts, algorithms, backend adapter error contracts, and UI adapters.
 └── yenvui/                         # Edge-Native presentation chassis and Web Component UI library

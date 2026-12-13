@@ -23,6 +23,7 @@
 * [ADR-0034: Fit-Then-Overflow Entity Action Rows, Self-Measured 720px Card Width Tiers, Variant-Set Split Buttons, and 900ms Confirmation Holds](./adrs/0034_fit_then_overflow_entity_actions_card_width_tiers_and_variant_sets.md)
 * [ADR-0035: Single-Row Column Headers, Viewport Position Bar, Slot-Piercing Container Observation, and Post-Drag Click Suppression](./adrs/0035_single_row_column_headers_position_bar_slot_observation_and_click_suppression.md)
 * [ADR-0036: Column Bands as the Only Responsive Widths](./adrs/0036_column_bands.md)
+* [ADR-0037: Projection Visibility: Shown and Hidden Hooks](./adrs/0037_projection_visibility.md)
 ### yenVUI Presentation Chassis
 * [ADR-0005: Native Popover API Toast Container Elevation](./adrs/0005_yenvui_popover_toasts_gesture_selection.md)
 * [ADR-0006: Gesture Swipe Axis Locking](./adrs/0006_yenvui_gesture_swipe_axis_locking.md)
