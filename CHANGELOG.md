@@ -2,6 +2,22 @@
 
 <!-- version list -->
 
+## v2.16.0 (2026-12-12)
+
+### Chores
+
+- Sweep remaining state
+  ([`a213896`](https://github.com/Callosemic/sutram/commit/a213896527da49bd1f4b700019aeebda446f54eb))
+
+- **testing**: Declare the unit test command for the Tests tab
+  ([`e8a99d7`](https://github.com/Callosemic/sutram/commit/e8a99d773a3545712942678e89e382f85b57a0e4))
+
+### Features
+
+- **shell**: Projection visibility hooks (ADR-0037)
+  ([`f601067`](https://github.com/Callosemic/sutram/commit/f6010673aa2a22094e9a0318edbeaa5df7d1459f))
+
+
 ## v2.15.0 (2026-12-06)
 
 ### Chores
