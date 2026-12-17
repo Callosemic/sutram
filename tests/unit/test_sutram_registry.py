@@ -42,7 +42,8 @@ let activeWs = 'ws_alpha';
 const { createSutramStore, StoreRegistry, ExtensionRegistry, LayoutStore } = await import('sutram/sutram_sdk.js');
 const { SutramProjectionCompiler, SutramProjectionPool } = await import('sutram/projection_engine.js');
 const { debounce, threeWayMergeText, HostPath, truncateFilename, clone, SutramWorker } = await import('sutram/utils.js');
-const { SutramDB, SutramCacheWarmer, ensureSutramAppShellCached } = await import('sutram/offline.js');
+const { SutramDB, SutramCacheWarmer } = await import('sutram/offline.js');
+const { ensureSutramAppShellCached } = await import('sutram/shell_vault.js');
 const { anchorTopLayerPopover } = await import('yenvui/physics.js');
 
 // 1. Bound-Scope Persistence + Functional (set, get, store) Store Initializer + TDZ-Safe urlParser(_hash, hydratedState)
@@ -976,9 +977,9 @@ const {
 const {
     OfflineHttpProvider,
     NetworkHysteresisManager,
-    ensureSutramAppShellCached,
     SutramCacheWarmer
 } = await import('sutram/offline.js');
+const { ensureSutramAppShellCached } = await import('sutram/shell_vault.js');
 
 // 1. validateBackendAdapter rejects incomplete adapters and accepts valid ones
 assert.throws(

@@ -1,0 +1,9 @@
+{
+  "name": "sutram-dev",
+  "private": true,
+  "description": "Test-only dependencies for sutram's Node unit tests. sutram itself ships no npm package and has no runtime dependencies.",
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "fake-indexeddb": "6.2.9"
+  }
+}

@@ -6,6 +6,20 @@ const ACTIVE_BUILD_MARKER = '/__sutram_active_build__';
 // T9: which build is active, and which complete build waits for the next page load, survive SW restarts here.
 const META_CACHE = 'sutram-meta';
 const PENDING_BUILD_MARKER = '/__sutram_pending_build__';
+// A promoted build stays on probation until a page reports that it booted (reportSutramBuildBooted in shell_vault.js).
+// Until then the build that was active before it is kept, and a load past the limit falls back to it. Probation only
+// applies once this origin's pages have reported a boot at least once: a host that never reports would otherwise be
+// rolled back after every update, and the same build staged and promoted again in a loop.
+const PREVIOUS_BUILD_MARKER = '/__sutram_previous_build__';
+const UNCONFIRMED_LOADS_MARKER = '/__sutram_unconfirmed_loads__';
+const BOOT_REPORTS_SEEN_MARKER = '/__sutram_boot_reports_seen__';
+// A build that fell back is not promoted again: a build that cannot boot would otherwise loop. A new build id can.
+const FAILED_BUILD_MARKER = '/__sutram_failed_build__';
+const MAX_UNCONFIRMED_LOADS = Math.max(1, Number(self.SUTRAM_MAX_UNCONFIRMED_LOADS) || 2);
+// Loads closer together than this count once: pop-outs, session restore and impatient reloads during a slow boot are
+// not separate failures, and a build is only given up on after loads that each had time to report.
+const UNCONFIRMED_LOAD_SPACING_MS = Math.max(0, Number(self.SUTRAM_UNCONFIRMED_LOAD_SPACING_MS ?? 20000) || 0);
+const LAST_COUNTED_LOAD_MARKER = '/__sutram_last_counted_load__';
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 // Host supplies HOST_ASSETS via self.HOST_ASSETS before importScripts; fallback is purely root '/'
 const ASSETS = self.HOST_ASSETS || ['/'];
@@ -43,20 +57,87 @@ async function _readMetaName(key) {
     }
 }
 
+const _isBuildCache = (k) => k.startsWith('sutram-build-') || k.startsWith('sutram-offline-');
+
 // T9: a staged build becomes active only on a page load, so a running page never gets another build's lazy imports.
+// The load may be offline, so the build that last booted is kept until this one reports a boot of its own.
 async function _promotePendingBuild() {
     const pending = await _readMetaName(PENDING_BUILD_MARKER);
-    if (!pending) return;
+    if (!pending) return _countUnconfirmedLoad();
     const meta = await caches.open(META_CACHE);
     await meta.delete(PENDING_BUILD_MARKER);
+    if (pending === await _readMetaName(FAILED_BUILD_MARKER)) return _countUnconfirmedLoad();
     const keys = await caches.keys();
     if (!keys.includes(pending)) return;
+    // A build still on probation never booted, so the fallback stays the one before it.
+    const candidates = [await _readMetaName(PREVIOUS_BUILD_MARKER), await _readMetaName(ACTIVE_BUILD_MARKER), activeBuildCacheName];
+    const previous = candidates.find(k => k && k !== pending && keys.includes(k)) || null;
     activeBuildCacheName = pending;
     metaLoaded = true;
     await meta.put(ACTIVE_BUILD_MARKER, new Response(pending, { status: 200 }));
+    if (previous) {
+        await meta.put(PREVIOUS_BUILD_MARKER, new Response(previous, { status: 200 }));
+        await meta.put(UNCONFIRMED_LOADS_MARKER, new Response('1', { status: 200 }));
+        await meta.put(LAST_COUNTED_LOAD_MARKER, new Response(String(Date.now()), { status: 200 }));
+    } else {
+        await meta.delete(PREVIOUS_BUILD_MARKER);
+        await meta.delete(UNCONFIRMED_LOADS_MARKER);
+    }
     await Promise.all(keys
-        .filter(k => (k.startsWith('sutram-build-') || k.startsWith('sutram-offline-')) && k !== pending)
+        .filter(k => _isBuildCache(k) && k !== pending && k !== previous)
         .map(k => caches.delete(k)));
+}
+
+// A page load while the active build is on probation counts against it; past the limit, fall back.
+async function _countUnconfirmedLoad() {
+    const previous = await _readMetaName(PREVIOUS_BUILD_MARKER);
+    if (!previous || !(await _readMetaName(BOOT_REPORTS_SEEN_MARKER))) return;
+    const now = Date.now();
+    const lastCounted = Number(await _readMetaName(LAST_COUNTED_LOAD_MARKER)) || 0;
+    if (now - lastCounted < UNCONFIRMED_LOAD_SPACING_MS) return;
+    const meta = await caches.open(META_CACHE);
+    await meta.put(LAST_COUNTED_LOAD_MARKER, new Response(String(now), { status: 200 }));
+    const loads = Number(await _readMetaName(UNCONFIRMED_LOADS_MARKER)) || 0;
+    if (loads < MAX_UNCONFIRMED_LOADS) {
+        await meta.put(UNCONFIRMED_LOADS_MARKER, new Response(String(loads + 1), { status: 200 }));
+        return;
+    }
+    await _rollbackToPreviousBuild();
+}
+
+// Makes the kept build active again and records the one that never booted, so it is not promoted again. Its cache stays
+// until the next promotion: a page that is still running it may need its lazy imports.
+async function _rollbackToPreviousBuild() {
+    const previous = await _readMetaName(PREVIOUS_BUILD_MARKER);
+    if (!previous) return false;
+    const failed = (await _readMetaName(ACTIVE_BUILD_MARKER)) || activeBuildCacheName;
+    const meta = await caches.open(META_CACHE);
+    await meta.delete(PREVIOUS_BUILD_MARKER);
+    await meta.delete(UNCONFIRMED_LOADS_MARKER);
+    const keys = await caches.keys();
+    if (!keys.includes(previous)) return false;
+    activeBuildCacheName = previous;
+    metaLoaded = true;
+    await meta.put(ACTIVE_BUILD_MARKER, new Response(previous, { status: 200 }));
+    if (failed && failed !== previous) await meta.put(FAILED_BUILD_MARKER, new Response(failed, { status: 200 }));
+    return true;
+}
+
+// A page of the active build booted: the kept fallback is no longer needed. A report from another build changes nothing.
+async function _confirmBootedBuild(data) {
+    const meta = await caches.open(META_CACHE);
+    await meta.put(BOOT_REPORTS_SEEN_MARKER, new Response('1', { status: 200 }));
+    const previous = await _readMetaName(PREVIOUS_BUILD_MARKER);
+    if (!previous) return;
+    const active = (await _readMetaName(ACTIVE_BUILD_MARKER)) || activeBuildCacheName;
+    // Only a report naming the active build confirms it: a page of the old build must never retire the fallback.
+    const named = data.cacheName ? String(data.cacheName) : (data.buildId ? `sutram-build-${data.buildId}` : null);
+    if (named !== active) return;
+    await meta.delete(PREVIOUS_BUILD_MARKER);
+    await meta.delete(UNCONFIRMED_LOADS_MARKER);
+    const pending = await _readMetaName(PENDING_BUILD_MARKER);
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(k => _isBuildCache(k) && k !== active && k !== pending).map(k => caches.delete(k)));
 }
 
 async function _resolveActiveCache() {
@@ -170,17 +251,25 @@ self.addEventListener('message', (event) => {
         activeBuildCacheName = String(data.cacheName);
     } else if (data.type === 'SKIP_WAITING' && !isReconciling) {
         self.skipWaiting();
+    } else if (data.type === 'SUTRAM_BUILD_BOOTED' || data.type === 'SUTRAM_ROLLBACK_BUILD') {
+        const work = (data.type === 'SUTRAM_BUILD_BOOTED' ? _confirmBootedBuild(data) : _rollbackToPreviousBuild())
+            .catch(() => false)
+            // A rollback request with a reply port hears whether there was an earlier build to go back to.
+            .then((done) => { if (event.ports?.[0]) event.ports[0].postMessage({ type: data.type, done: Boolean(done) }); });
+        if (typeof event.waitUntil === 'function') event.waitUntil(work);
     }
 });
 
 self.addEventListener('activate', (e) => {
     e.waitUntil((async () => {
-        // A new service worker keeps the recorded active build, a staged build and the meta cache.
+        // A new service worker keeps the recorded active build, a staged build, a kept fallback and the meta cache.
         const keep = new Set([activeBuildCacheName, DEFAULT_CACHE_NAME, META_CACHE]);
         const recorded = await _readMetaName(ACTIVE_BUILD_MARKER);
         if (recorded) keep.add(recorded);
         const pending = await _readMetaName(PENDING_BUILD_MARKER);
         if (pending) keep.add(pending);
+        const previous = await _readMetaName(PREVIOUS_BUILD_MARKER);
+        if (previous) keep.add(previous);
         const keyList = await caches.keys();
         await Promise.all(keyList.filter(key => !keep.has(key)).map(key => caches.delete(key)));
     })());
@@ -191,7 +280,7 @@ self.addEventListener('fetch', (e) => {
     const url = new URL(e.request.url);
 
     if (e.request.method !== 'GET') return;
-    // Build staging (offline.js) must see the server, never this worker's cache.
+    // Build staging (shell_vault.js) must see the server, never this worker's cache.
     if (e.request.headers.get('X-Sutram-Revalidate') === '1') return;
     // Never intercept cross-origin requests (e.g. Google Fonts) so offline mode never throws on external CDNs
     if (url.origin !== self.location.origin) return;
@@ -250,6 +339,11 @@ self.addEventListener('fetch', (e) => {
                 return response;
             } catch (err) {
                 if (finalCached) return finalCached;
+                // Offline and not in the active build: any cache may hold it. A new service worker's install-time
+                // precache can, for a module the page that staged this build never listed.
+                const anyCached = await caches.match(e.request, { ignoreSearch: true }).catch(() => null)
+                    || await caches.match(url.pathname, { ignoreSearch: true }).catch(() => null);
+                if (anyCached) return anyCached;
                 if (isNavigation) {
                     return new Response(
                         `<!DOCTYPE html>

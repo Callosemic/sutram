@@ -226,6 +226,8 @@ python tests/fitness_functions.py   # presentation and IoC fitness rules
 
 The fitness suite enforces the three architectural laws above, among other rules. CI runs it together with the akasa and inSetu suites, and re-vendors every sutram change into inSetu before testing it there.
 
+The offline outbox tests run against `fake-indexeddb`, a test-only dependency: run `npm ci` once at the repo root, or they skip.
+
 The [`docs/`](docs/) folder holds the engineering standards, the yenVUI blueprint and contracts, and the architecture decision records.
 
 ---

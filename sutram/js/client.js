@@ -3,7 +3,7 @@
 
 import { StoreRegistry } from './sutram_sdk.js';
 import { createJobPoller } from './poller.js';
-import { OfflineHttpProvider } from './offline.js';
+import { OfflineHttpProvider, fetchWithTimeout, OFFLINE_DEFAULT_TIMEOUTS } from './offline.js';
 
 export class SutramApiError extends Error {
     constructor(status, body = {}, message = null) {
@@ -140,6 +140,8 @@ export class AkasaBackendAdapter extends SutramBackendAdapter {
         this.onAuthRequired = typeof options.onAuthRequired === 'function' ? options.onAuthRequired : null;
         this.isExtensionEnabled = typeof options.isExtensionEnabled === 'function' ? options.isExtensionEnabled : null;
         this.isStreamConnected = typeof options.isStreamConnected === 'function' ? options.isStreamConnected : () => false;
+        // A handshake on a hung connection rejects with a TimeoutError after this long, so boot can go offline.
+        this.bootstrapTimeoutMs = options.bootstrapTimeoutMs ?? OFFLINE_DEFAULT_TIMEOUTS.bootstrapMs;
 
         this._token = options.initialToken || this._readStoredToken() || '';
         this._buildId = options.initialBuildId || this._readDomBuildId() || null;
@@ -157,7 +159,9 @@ export class AkasaBackendAdapter extends SutramBackendAdapter {
             onOfflineError: options.onOfflineError,
             onCacheWrite: options.onCacheWrite,
             checkOfflineState: options.checkOfflineState,
-            setOfflineState: options.setOfflineState
+            setOfflineState: options.setOfflineState,
+            readTimeoutMs: options.readTimeoutMs,
+            mutationTimeoutMs: options.mutationTimeoutMs
         });
     }
 
@@ -277,12 +281,12 @@ export class AkasaBackendAdapter extends SutramBackendAdapter {
         }
         const runBootstrap = async () => {
             const payload = credentials ? { token: String(credentials).trim() } : {};
-            const res = await this.fetchImpl(this.bootstrapUrl, {
+            const res = await fetchWithTimeout((opts) => this.fetchImpl(this.bootstrapUrl, opts), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload),
                 cache: 'no-store'
-            });
+            }, this.bootstrapTimeoutMs);
             this._sniffBuildId(res);
             let data = null;
             try {

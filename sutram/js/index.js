@@ -5,6 +5,7 @@ import * as Chassis from 'sutram-chassis';
 export * from './sutram_sdk.js';
 export * from './client.js';
 export * from './offline.js';
+export * from './shell_vault.js';
 export * from './poller.js';
 export * from './shortcuts.js';
 // migrateLayoutPins stays internal to the shell (ADR-0037 split); the rest of projection_engine is public.

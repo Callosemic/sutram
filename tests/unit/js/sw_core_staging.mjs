@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { ensureSutramAppShellCached } from '../../../sutram/js/offline.js';
+import { ensureSutramAppShellCached } from '../../../sutram/js/shell_vault.js';
 
 class FakeCache {
     constructor() { this.store = new Map(); }
@@ -19,6 +19,9 @@ class FakeCache {
     }
     async put(req, res) {
         this.store.set(this._key(req), res.clone());
+    }
+    async delete(req) {
+        return this.store.delete(this._key(req));
     }
 }
 
@@ -64,7 +67,10 @@ const swSandbox = {
     HOST_BYPASS_PATTERNS: ['/api/'],
     location: new URL('https://box.tailnet.ts.net/sw.js'),
     caches: cacheStorage,
-    Request,
+    // A service worker resolves relative Request URLs against its own location; Node's Request needs that done for it.
+    Request: class extends Request {
+        constructor(input, init) { super(typeof input === 'string' ? new URL(input, 'https://box.tailnet.ts.net').href : input, init); }
+    },
     Response,
     Headers,
     URL,
@@ -100,7 +106,8 @@ await metaCache.put('/__sutram_active_build__', new Response('sutram-build-build
 // Wire page globals to use swInterceptedFetch
 globalThis.window = globalThis;
 globalThis.location = new URL('https://box.tailnet.ts.net/');
-globalThis.navigator = { onLine: true, serviceWorker: { controller: { postMessage: () => {} } } };
+// Node 21+ has a read-only global navigator, so redefine it rather than assign it.
+Object.defineProperty(globalThis, 'navigator', { value: { onLine: true, serviceWorker: { controller: { postMessage: () => {} } } }, writable: true, configurable: true });
 globalThis.caches = cacheStorage;
 globalThis.fetch = swInterceptedFetch;
 globalThis.document = {

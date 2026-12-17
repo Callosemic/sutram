@@ -53,12 +53,15 @@ sutram/
 │   │   ├── 0035_single_row_column_headers_position_bar_slot_observation_and_click_suppression.md # Draft ADR-0035 documenting single-row spatial column headers, the 4px top position bar, post-render overflow clamping, slot-piercing contain...
 │   │   ├── 0036_column_bands.md    # ADR-0036.
 │   │   ├── 0037_projection_visibility.md # ADR-0037: the shell tells surfaces when they come on screen or leave it (onProjectionShown and onProjectionHidden), from what render drew.
+│   │   ├── 0038_offline_reliability_outbox_revisions_timeouts_and_build_probation.md # ADR-0038: outbox rows carry a revision, requests time out, 401/429 stay queued, and a promoted build keeps its fallback until it boots.
 │   │   └── archived/               # Deeply embedded baseline architectural records preserved for historical reference
 │   │       ├── 0001_sutram_ioc_microkernel_architecture.md # ADR-0001: IoC microkernel and slot layout architecture
 │   │       ├── 0002_sutram_bootloader_and_resilience_patterns.md # ADR-0002: Stage 1 bootloader and error boundary standards
 │   │       ├── 0003_yenvui_theme_mutation_observers.md # ADR-0003: Dynamic theme mutation observer pattern
 │   │       └── 0004_yenvui_codemirror6_tab_view_caching.md # ADR-0004: Encapsulated CodeMirror 6 and tab caching
 │   └── yenvui_contracts.md         # Interface contract specification and CSS intent tokens for yenVUI presentation chassis
+├── package-lock.json               # Lockfile for the test-only npm dependencies
+├── package.json                    # Test-only npm dependencies (fake-indexeddb for the outbox tests); sutram ships no npm package
 ├── pyproject.toml                  # Python project metadata and semantic release configuration
 ├── readme.md                       # Master repository architecture map and component reference
 ├── sutram/                         # Core Sutram IoC Micro-Kernel runtime
@@ -75,7 +78,7 @@ sutram/
 │       │   ├── function registerBackendAdapter(adapter) # Validates and registers the active BackendAdapterRegistry singleton instance.
 │       │   ├── function getBackendAdapter() # Returns the currently registered backend adapter instance or null.
 │       │   ├── class SutramBackendAdapter # Base pluggable backend transport adapter defining default scoped fetch, health probe, and job polling hooks.
-│       │   ├── class AkasaBackendAdapter # Reference backend adapter implementing token bootstrap, 401 retry, build ID sniffing, scoped abort signals, SSE streams, and SutramApiError JSON helpers.
+│       │   ├── class AkasaBackendAdapter # Reference backend adapter implementing timeout-bounded token bootstrap, 401 retry, build ID sniffing, scoped abort signals, timeout-configured OfflineHttpProvider delegation, SSE streams, and SutramApiError JSON helpers.
 │       │   ├── class SutramDataClient # Agnostic data provider client delegating reads and mutations to an injected transport provider.
 │       │   └── class HttpProvider  # Default globalThis.fetch-backed HTTP transport provider for GET, POST, and DELETE requests.
 │       ├── drag-coordinator.js     # Spatial drag-and-drop overlay coordinator for interactive column reordering
@@ -92,17 +95,18 @@ sutram/
 │       │   └── class SutramComposer # Slash-command message composer with token chip extraction and native textarea synchronization
 │       ├── merge.js                # The three-way text merge moves into its own module.
 │       │   └── function threeWayMergeText(baseText, localText, remoteText) # Deterministic three-way text merge of two edits of baseText: the local one and the remote one.
+│       ├── net_timeouts.js         # Request bounds for hangs (fetchWithTimeout, OFFLINE_DEFAULT_TIMEOUTS) and the 429 Retry-After reading, used by offline.js
+│       │   ├── function fetchWithTimeout(fetchFn, options = {}, timeoutMs...) # Runs fetchFn(options) with a signal that aborts after timeoutMs or when the caller's own signal aborts.
+│       │   ├── function withinTimeout(promise, ms) # Settles with promise, or rejects with a TimeoutError after ms (0 or less: no bound).
+│       │   └── function retryAfterMs(res) # Parses HTTP Retry-After headers (delta-seconds or HTTP-date) into clamped backoff milliseconds (1s min, 15s default, 10m cap).
 │       ├── offline.js              # Offline IndexedDB persistence manager, outbox reconciler, and network hysteresis manager
 │       │   ├── function getBackendAdapter() # Resolves the active BackendAdapterRegistry instance from globalThis or window.Sutram.
 │       │   ├── function emitOfflineTelemetry(message, type = 'info', category...) # Dispatches structured sutram:offline-telemetry events across the window bus.
-│       │   ├── class SutramDB      # IndexedDB storage engine for VFS blob caching, atomic cache overlays, prefix eviction, lazy LRU tracking, outbox mutation sets, and DLQ management.
-│       │   ├── class OfflineHttpProvider # Adapter-routed network-first HTTP gateway with 502/503/504 gateway fallback, IoC cache predicates, and offline outbox queueing.
+│       │   ├── class SutramDB      # [stale?] IndexedDB storage engine for VFS blob caching, atomic cache overlays, prefix eviction, lazy LRU tracking, revisioned outbox mutations, non-overwriting DLQ retry, and abort/versionchange-safe transactions.
+│       │   ├── class OfflineHttpProvider # [stale?] Adapter-routed network-first HTTP gateway with bounded read/mutation timeouts, scope-signal chaining, 502/503/504 gateway fallback, IoC cache predicates, and unreachable-verified offline outbox queueing.
 │       │   ├── class NetworkHysteresisManager # Adapter-aware burst-verification connectivity probe preventing premature online transitions on flaky networks.
-│       │   ├── class OutboxReconciler # Two-stage sequential outbox drainer with Web Locks API coordination, telemetry emission, and 4xx poison-pill DLQ isolation.
-│       │   ├── function purgeSutramCaches({ forceWhenOffline = false } = {}) # Safely clears CacheStorage and Service Worker registrations while guarding offline sessions.
-│       │   ├── function ensureSutramAppShellCached(options = {}) # Single-flight versioned App Shell vault stager with ETag 304 revalidation, captive-portal defense, and adapter-routed transport.
-│       │   ├── class SutramCacheWarmer # Background low-priority cache warmer routing requests through the registered backend adapter with queue inspection and offline circuit-breaking.
-│       │   └── function bootSutramServiceWorker(options = {}) # Registers the Service Worker, wires reconciliation state, and schedules deferred App Shell vault warming.
+│       │   ├── class OutboxReconciler # [stale?] Sequential outbox drainer: deletes only unchanged rows, holds on 401, backs off on 429, dead-letters other 4xx, and tells every tab when it reconciled.
+│       │   └── class SutramCacheWarmer # Background low-priority cache warmer routing requests through the registered backend adapter with queue inspection and offline circuit-breaking.
 │       ├── poller.js               # Background job status polling factory with tier-0 API integration
 │       │   └── function createJobPoller(apiClient) # sutram/js/poller.js Standalone background job status polling routine
 │       ├── primitives.js           # Presentation primitives (buttons, modals, toast, selection, status)
@@ -169,6 +173,13 @@ sutram/
 │       │   ├── function callHook(node, hook) # Safely invokes an optional surface visibility hook and logs synchronous throws or rejected promises.
 │       │   └── class ProjectionVisibilityTracker # Diffs staged render visibility against the previous pass to fire transition-only surface hooks and visibility-change events.
 │       ├── shared_styles.js        # Lit CSS intent tokens, presentation primitives, and theme styles
+│       ├── shell_vault.js          # App Shell Vault: per-build shell staging, service worker registration, and boot and rollback reports (ADR-0031, ADR-0038)
+│       │   ├── function getBackendAdapter() # Resolves the active BackendAdapterRegistry instance from globalThis or window.Sutram.
+│       │   ├── function purgeSutramCaches({ forceWhenOffline = false } = {}) # Safely clears CacheStorage and Service Worker registrations while guarding offline sessions.
+│       │   ├── function reportSutramBuildBooted(options = {}) # Tells the service worker this page's build booted, so it may retire the fallback build it kept.
+│       │   ├── function requestSutramBuildRollback({ timeoutMs = 3000 } = {}) # Asks the service worker to serve the build it kept as a fallback from the next page load on, e.g.
+│       │   ├── function ensureSutramAppShellCached(options = {}) # Single-flight versioned App Shell vault stager: assets from the new page, dropped files skipped, ETag 304 revalidation, adapter-routed transport.
+│       │   └── function bootSutramServiceWorker(options = {}) # Registers the Service Worker, wires reconciliation state, and schedules deferred App Shell vault warming.
 │       ├── shortcuts.js            # Centralized context-aware keydown shortcut router
 │       │   └── function initShortcutRouter(registry, getActiveContexts) # sutram/js/shortcuts.js Centralized hierarchical shortcut router
 │       ├── sutram-boot.js          # Stage 1 bootloader for importmap synthesis, SemVer parsing, and guardrails
@@ -179,7 +190,7 @@ sutram/
 │       │   ├── class SutramElement # Base LitElement class with SutramContextMixin lifecycle management and render error boundaries.
 │       │   ├── function resolveSelectionEntityType(items = []) # Resolves a homogeneous entityType string for uniform multi-item selections or 'bulk' for mixed selections.
 │       │   └── function canUseMultiWindowPopout() # Evaluates whether the current viewport and display mode support multi-window popouts.
-│       ├── sw-core.js              # Abstracted Service Worker core runtime for offline caching and navigation fallbacks
+│       ├── sw-core.js              # Abstracted Service Worker core runtime for offline caching, navigation fallbacks, and build promotion with a kept fallback
 │       ├── utils.js                # Pure algorithmic utility helpers (fuzzy filter, debounce, coalescedAsync, slugify, time formatting, nativeShareFiles)
 │       │   ├── function shallowEqual(a, b) # Performs a shallow equality check on two values, including specialized support for Map and Set types.
 │       │   ├── function normalizeAccentText(str) # Removes diacritical marks and converts input strings to lowercase for normalized comparison.
@@ -237,8 +248,12 @@ sutram/
 │   └── unit/                       # Behavioral unit and integration tests for the Sutram runtime
 │       ├── __init__.py             # Unit test package initializer
 │       ├── js/                     # Standalone Node.js ESM behavioral integration test suites
+│       │   ├── sw_core_promotion.mjs # Node behavioral test: sw-core.js keeps the previous build until the promoted one reports a boot, and falls back to it.
+│       │   │   ├── class FakeCache # Simulates a browser Cache API interface for unit testing service worker fetch event behaviors.
+│       │   │   ├── class FakeCacheStorage # [stale?] Provides an in-memory implementation of the CacheStorage API for staging behavioral tests.
+│       │   │   └── function setup({ reported = true, spacingMs = 0...) # [stale?] A fresh service worker over storage holding build A as active and build B staged as pending.
 │       │   └── sw_core_staging.mjs # Node behavioral test exercising ensureSutramAppShellCached through sw-core.js's real fetch event handler on a non-localhost origin.
-│       │       ├── class FakeCache # Simulates a browser Cache API interface for unit testing service worker fetch event behaviors.
+│       │       ├── class FakeCache # Simulates a browser Cache API interface (match, put, delete) for unit testing service worker fetch event behaviors.
 │       │       ├── class FakeCacheStorage # Provides an in-memory implementation of the CacheStorage API for staging behavioral tests.
 │       │       ├── function networkFetch(input, init = {}) # Simulates network responses for service worker tests by intercepting fetch calls and mapping URLs to assets.
 │       │       └── function swInterceptedFetch(input, init = {}) # Route page fetch() through sw-core.js's real fetch listener
@@ -248,6 +263,8 @@ sutram/
 │       │   ├── class TestConsumerLinterButtonLabels(unittest.TestCase) # SUTRAM_BUTTON_DECLARATIVE_LABEL_MANDATE must ignore '=>' and '>' inside Lit ${...} bindings.
 │       │   ├── class TestConsumerLinterWholeTags(unittest.TestCase) # Tag-level rules read whole tags; undeclared bindings and unknown entityActions schema keys are flagged.
 │       │   └── class TestSelfListenerInConstructor(unittest.TestCase) # SELF_LISTENER_IN_CONSTRUCTOR: a listener a component adds to itself in connectedCallback runs once per move.
+│       ├── test_offline_reliability.py # Tests for ADR-0038: outbox collapse and in-flight saves, dead-letter retry, 401/429/4xx, timeouts, IndexedDB aborts, tabs, staging and build probation.
+│       │   └── class TestOfflineReliability(unittest.TestCase) # [stale?] Node tests against fake-indexeddb (skipped without npm ci) plus the service worker staging and promotion scripts.
 │       ├── test_projection_visibility.py # Tests for ADR-0037: on-screen columns, hooks on transitions only, surfaces created in the same render, rekeys, throwing hooks, and the shell...
 │       │   └── class TestProjectionVisibility(unittest.TestCase) # Behavioral tests verifying trackWindow, visibleColumns, ProjectionVisibilityTracker transitions, pool creation tracking, barrel exports, and pin migration.
 │       └── test_sutram_registry.py # Node.js and Python behavioral tests for StoreRegistry, ExtensionRegistry, and utilities
