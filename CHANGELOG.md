@@ -2,6 +2,19 @@
 
 <!-- version list -->
 
+## v2.17.0 (2026-12-17)
+
+### Chores
+
+- Sweep remaining state
+  ([`e3df6fb`](https://github.com/Callosemic/sutram/commit/e3df6fbf500371f634656d79fb55a97facefb4c0))
+
+### Features
+
+- **offline**: Keep edits and bootable builds through flaky networks
+  ([`4729c0d`](https://github.com/Callosemic/sutram/commit/4729c0d526e946c27e041181eb0008ffb056ff59))
+
+
 ## v2.16.0 (2026-12-12)
 
 ### Chores
