@@ -102,10 +102,10 @@ sutram/
 │       ├── offline.js              # Offline IndexedDB persistence manager, outbox reconciler, and network hysteresis manager
 │       │   ├── function getBackendAdapter() # Resolves the active BackendAdapterRegistry instance from globalThis or window.Sutram.
 │       │   ├── function emitOfflineTelemetry(message, type = 'info', category...) # Dispatches structured sutram:offline-telemetry events across the window bus.
-│       │   ├── class SutramDB      # [stale?] IndexedDB storage engine for VFS blob caching, atomic cache overlays, prefix eviction, lazy LRU tracking, revisioned outbox mutations, non-overwriting DLQ retry, and abort/versionchange-safe transactions.
-│       │   ├── class OfflineHttpProvider # [stale?] Adapter-routed network-first HTTP gateway with bounded read/mutation timeouts, scope-signal chaining, 502/503/504 gateway fallback, IoC cache predicates, and unreachable-verified offline outbox queueing.
+│       │   ├── class SutramDB      # IndexedDB manager for VFS caching, LRU eviction, revisioned outbox, DLQ handling, and version-safe operations.
+│       │   ├── class OfflineHttpProvider # Network-first HTTP gateway with timeouts, cache-predicates, scope-signal chaining, and offline queueing.
 │       │   ├── class NetworkHysteresisManager # Adapter-aware burst-verification connectivity probe preventing premature online transitions on flaky networks.
-│       │   ├── class OutboxReconciler # [stale?] Sequential outbox drainer: deletes only unchanged rows, holds on 401, backs off on 429, dead-letters other 4xx, and tells every tab when it reconciled.
+│       │   ├── class OutboxReconciler # Sequential outbox processor: handles 4xx/429/401 codes, dead-letters failures, and notifies tabs via events.
 │       │   └── class SutramCacheWarmer # Background low-priority cache warmer routing requests through the registered backend adapter with queue inspection and offline circuit-breaking.
 │       ├── poller.js               # Background job status polling factory with tier-0 API integration
 │       │   └── function createJobPoller(apiClient) # sutram/js/poller.js Standalone background job status polling routine
@@ -250,8 +250,8 @@ sutram/
 │       ├── js/                     # Standalone Node.js ESM behavioral integration test suites
 │       │   ├── sw_core_promotion.mjs # Node behavioral test: sw-core.js keeps the previous build until the promoted one reports a boot, and falls back to it.
 │       │   │   ├── class FakeCache # Simulates a browser Cache API interface for unit testing service worker fetch event behaviors.
-│       │   │   ├── class FakeCacheStorage # [stale?] Provides an in-memory implementation of the CacheStorage API for staging behavioral tests.
-│       │   │   └── function setup({ reported = true, spacingMs = 0...) # [stale?] A fresh service worker over storage holding build A as active and build B staged as pending.
+│       │   │   ├── class FakeCacheStorage # Provides an in-memory implementation of the CacheStorage API for behavioral testing.
+│       │   │   └── function setup({ reported = true, spacingMs = 0...) # Sets up a fresh service worker environment with build A active, build B pending, and a mocked network.
 │       │   └── sw_core_staging.mjs # Node behavioral test exercising ensureSutramAppShellCached through sw-core.js's real fetch event handler on a non-localhost origin.
 │       │       ├── class FakeCache # Simulates a browser Cache API interface (match, put, delete) for unit testing service worker fetch event behaviors.
 │       │       ├── class FakeCacheStorage # Provides an in-memory implementation of the CacheStorage API for staging behavioral tests.
@@ -264,7 +264,7 @@ sutram/
 │       │   ├── class TestConsumerLinterWholeTags(unittest.TestCase) # Tag-level rules read whole tags; undeclared bindings and unknown entityActions schema keys are flagged.
 │       │   └── class TestSelfListenerInConstructor(unittest.TestCase) # SELF_LISTENER_IN_CONSTRUCTOR: a listener a component adds to itself in connectedCallback runs once per move.
 │       ├── test_offline_reliability.py # Tests for ADR-0038: outbox collapse and in-flight saves, dead-letter retry, 401/429/4xx, timeouts, IndexedDB aborts, tabs, staging and build probation.
-│       │   └── class TestOfflineReliability(unittest.TestCase) # [stale?] Node tests against fake-indexeddb (skipped without npm ci) plus the service worker staging and promotion scripts.
+│       │   └── class TestOfflineReliability(unittest.TestCase) # Integration tests for outbox mechanics, network reliability, service worker staging, and build probation.
 │       ├── test_projection_visibility.py # Tests for ADR-0037: on-screen columns, hooks on transitions only, surfaces created in the same render, rekeys, throwing hooks, and the shell...
 │       │   └── class TestProjectionVisibility(unittest.TestCase) # Behavioral tests verifying trackWindow, visibleColumns, ProjectionVisibilityTracker transitions, pool creation tracking, barrel exports, and pin migration.
 │       └── test_sutram_registry.py # Node.js and Python behavioral tests for StoreRegistry, ExtensionRegistry, and utilities
